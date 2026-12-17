@@ -150,3 +150,5 @@ the systemd units are `surplushash.service` and `surplushash-xmrig.service`.
 Before a fresh 0.4.0 installation, uninstall any previous SpareHash installation
 using its original uninstall mechanism. Native artifacts are
 `surplushash-0.4.0-bundle-v2.tar.gz` and its `.asc` signature.
+
+Release automation and maintainer setup are documented in [the v0.4.0 release notes](docs/release-0.4.0.md).

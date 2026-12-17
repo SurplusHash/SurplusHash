@@ -36,39 +36,43 @@ No VM provisioning, privileged installation, uninstall, update or mining tests
 are part of this release preparation. The v0.3 lifecycle evidence does not
 validate the new native v0.4 dependency deployment.
 
-## Maintainer release steps
+## Application signing trust
 
-Use the reviewed, clean release commit SHA in place of `RELEASE_COMMIT` and the
-existing pinned Nitrokey primary fingerprint shown below. Keep the signing key
-local; `qa/build_release.py` invokes normal GPG pinentry and verifies the
-detached signature using the application's installed public trust.
+Before the first release, the maintainer must independently enroll the new public
+certificate and its full primary fingerprint in `surplushash/app_release.py`:
+`APP_PUBLIC_KEY` and `APP_GPG_FINGERPRINT`. Commit and review those changes on
+main. Verify the public certificate and fingerprint independently before a fresh
+installation. The existing values are retained until that separate change.
+
+## One-time GitHub setup
+
+Create the `release` environment and restrict its deployment branch to `main`.
+Set the environment secret `RELEASE_GPG_PRIVATE_KEY` to the ASCII-armored private
+OpenPGP signing key. No GitHub variables are required. The signing key must be
+usable non-interactively. Production credentials are managed by the maintainer.
+
+## Routine release
+
+Run **Actions → Release → Run workflow → main**, or:
 
 ```sh
-git fetch origin main
-git switch --detach RELEASE_COMMIT
-test -z "$(git status --porcelain --untracked-files=normal)"
-test "$(git rev-parse HEAD)" = "RELEASE_COMMIT"
-git tag -s -u 23E9CE0E1C95324190571379766F2AE440E1019A \
-  -m "SurplusHash v0.4.0" v0.4.0
-git push origin refs/tags/v0.4.0
-python3 qa/build_release.py --tag v0.4.0 \
-  --sign 23E9CE0E1C95324190571379766F2AE440E1019A --output dist
-gpg --verify dist/surplushash-0.4.0-bundle-v2.tar.gz.asc \
-  dist/surplushash-0.4.0-bundle-v2.tar.gz
-gh release create v0.4.0 --draft --prerelease --title "SurplusHash v0.4.0" \
-  --notes "Experimental/Beta release. Requires a one-time fresh installation; no backward-compatible migration. Bundles locked pure Python runtime dependencies and supports signed dependency-aware application updates. Fresh native deployment VM lifecycle validation remains outstanding." \
-  dist/surplushash-0.4.0-bundle-v2.tar.gz \
-  dist/surplushash-0.4.0-bundle-v2.tar.gz.asc
+gh workflow run release.yml --repo SurplusHash/SurplusHash --ref main
 ```
 
-The build command requires a clean checkout at the exact tag and produces the
-native archive, detached signature, conventional wheel and sdist. Verify that
-the wheel and sdist identify version `0.4.0` and that the native archive and
-signature both exist. Publish a GitHub draft release for tag `v0.4.0` with these
-required assets (the final command above creates the draft and uploads them):
+Monitor the run in Actions. The workflow builds the selected commit and invokes:
 
-- `surplushash-0.4.0-bundle-v2.tar.gz`
-- `surplushash-0.4.0-bundle-v2.tar.gz.asc`
+```sh
+python3 qa/build_release.py --commit "$GITHUB_SHA" --sign "$FINGERPRINT" --non-interactive --output "$OUTPUT"
+```
 
-Do not attach or publish an old-format `-source.tar.gz` update asset for v0.4.
-Only publish the draft after maintainer review and explicit release approval.
+`FINGERPRINT` comes from the application's pinned configuration and `OUTPUT` is
+a temporary directory. The workflow verifies the bundle and tag before pushing
+the tag, creates a draft, checks the two asset digests, and publishes a prerelease.
+Confirm the run, tag target and both assets on the release page.
+
+If a tag or release exists, the workflow stops without overwriting it. If a failure
+occurs after the tag push, inspect the tag signature, target, draft and uploaded
+assets independently. The maintainer must resolve the partial publication manually;
+do not rerun until the conflicting tag and release are deliberately resolved.
+Never force-update a tag or overwrite a published asset. If publication has already
+occurred, prepare a new version instead of replacing its artifacts.

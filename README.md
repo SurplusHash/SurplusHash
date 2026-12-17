@@ -794,3 +794,5 @@ SurplusHash is experimental software. File issues against the repository. Do not
 contact upstream XMRig for SurplusHash-specific problems.
 
 For security issues, see `SECURITY.md`.
+
+Release automation and maintainer setup are documented in [the v0.4.0 release notes](docs/release-0.4.0.md).
