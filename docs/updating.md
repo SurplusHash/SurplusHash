@@ -59,3 +59,7 @@ version. A retained backup is recovery material, not a version selector. If empt
 proof, integrity or restoration cannot be established, inhibition/evidence remain
 and the concrete failure is reported; there is no force-clear option. Preserve
 foreign contents and ask the maintainer rather than removing safety records.
+
+SurplusHash 0.4.1 retains the signed bundle-v2 format used by 0.4.0. Existing
+0.4.0 installations can use the normal signed update procedure above; the
+application and its bundled runtime dependencies are updated together.
