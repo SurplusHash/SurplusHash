@@ -16,7 +16,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from qa.dependency_wheels import build_runtime_zip  # noqa: E402
-from surplushash.app_release import APP_GPG_FINGERPRINT, verify_archive, version_tuple  # noqa: E402
+from surplushash.app_release import (  # noqa: E402
+    APP_GPG_FINGERPRINT,
+    AppReleaseError,
+    extract_archive,
+    verify_archive,
+    version_tuple,
+)
 
 
 def git(*args: str) -> str:
@@ -28,7 +34,10 @@ def main() -> int:
     selection = parser.add_mutually_exclusive_group(required=True)
     selection.add_argument("--tag", help="exact numeric release tag")
     selection.add_argument("--commit", help="full source SHA for pre-tag artifact preparation; creates no tag")
-    parser.add_argument("--sign", required=True, help="full primary fingerprint in your local keyring")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--prepare-only", action="store_true", help="build artifacts without signing")
+    mode.add_argument("--sign-only", action="store_true", help="sign a previously prepared bundle")
+    parser.add_argument("--sign", help="full primary fingerprint in your local keyring")
     parser.add_argument("--non-interactive", action="store_true", help="sign with an unprotected key without pinentry")
     parser.add_argument("--output", type=Path, default=ROOT / "dist")
     args = parser.parse_args()
@@ -36,9 +45,11 @@ def main() -> int:
         parser.error("expected exact vMAJOR.MINOR.PATCH tag")
     if args.commit is not None and re.fullmatch(r"[0-9a-f]{40}", args.commit) is None:
         parser.error("--commit requires a full lowercase 40-character SHA, not a moving ref")
-    if re.fullmatch(r"[0-9A-F]{40}", args.sign) is None:
+    if not args.prepare_only and args.sign is None:
+        parser.error("--sign is required when signing")
+    if args.sign is not None and re.fullmatch(r"[0-9A-F]{40}", args.sign) is None:
         parser.error("--sign requires the full uppercase primary fingerprint")
-    if args.sign != APP_GPG_FINGERPRINT:
+    if args.sign is not None and args.sign != APP_GPG_FINGERPRINT:
         parser.error("--sign must match the installed application primary signer pin")
     commit = git("rev-parse", f"{args.tag or args.commit}^{{commit}}")
     if git("status", "--porcelain", "--untracked-files=normal") or git("rev-parse", "HEAD") != commit:
@@ -55,33 +66,48 @@ def main() -> int:
     args.output.mkdir(parents=True, exist_ok=True)
     archive = args.output / f"surplushash-{versions[0]}-bundle-v2.tar.gz"
     signature = Path(str(archive) + ".asc")
-    if archive.exists() or signature.exists():
-        parser.error("refusing to overwrite an existing release artifact")
-    raw = subprocess.check_output(["git", "-C", str(ROOT), "archive", "--format=tar", commit])
-    with tempfile.TemporaryDirectory(prefix="surplushash-dependencies-") as temporary:
-        dependencies = Path(temporary) / "runtime-deps.zip"
-        build_runtime_zip(ROOT, dependencies)
-        with tarfile.open(fileobj=io.BytesIO(raw)) as source, tarfile.open(archive, "w:gz") as target:
-            for member in source:
-                if member.name in ("surplushash/_build.py", "surplushash/runtime-deps.zip"):
-                    continue
-                target.addfile(member, source.extractfile(member) if member.isfile() else None)
-            stamp = f'# Generated from exact clean source commit.\nCOMMIT = "{commit}"\n'.encode()
-            info = tarfile.TarInfo("surplushash/_build.py")
-            info.size, info.mode = len(stamp), 0o644
-            target.addfile(info, io.BytesIO(stamp))
-            payload = dependencies.read_bytes()
-            info = tarfile.TarInfo("surplushash/runtime-deps.zip")
-            info.size, info.mode = len(payload), 0o644
-            target.addfile(info, io.BytesIO(payload))
-    with tempfile.TemporaryDirectory(prefix="surplushash-build-") as directory:
-        # This is our own archive of the selected clean Git commit, not an
-        # untrusted update. Prepare packages before signing.
-        with tarfile.open(archive) as source:
-            source.extractall(directory, filter="data")
-        (Path(directory) / "surplushash/runtime-deps.zip").unlink()
-        subprocess.run(["uv", "build", "--out-dir", str(args.output.absolute()), directory],
-                       check=True, timeout=120)
+    if signature.exists() or signature.is_symlink():
+        parser.error("refusing to overwrite an existing release signature")
+    if args.sign_only:
+        if not archive.is_file() or archive.is_symlink():
+            parser.error("prepared release archive is missing or invalid")
+        try:
+            with tempfile.TemporaryDirectory(prefix="surplushash-check-") as directory:
+                if extract_archive(archive, Path(directory) / "source") != (versions[0], commit):
+                    parser.error("prepared archive version or commit does not match selected source")
+        except (AppReleaseError, ValueError) as error:
+            parser.error(f"invalid prepared release archive: {error}")
+    else:
+        if archive.exists() or archive.is_symlink():
+            parser.error("refusing to overwrite an existing release artifact")
+        raw = subprocess.check_output(["git", "-C", str(ROOT), "archive", "--format=tar", commit])
+        with tempfile.TemporaryDirectory(prefix="surplushash-dependencies-") as temporary:
+            dependencies = Path(temporary) / "runtime-deps.zip"
+            build_runtime_zip(ROOT, dependencies)
+            with tarfile.open(fileobj=io.BytesIO(raw)) as source, tarfile.open(archive, "w:gz") as target:
+                for member in source:
+                    if member.name in ("surplushash/_build.py", "surplushash/runtime-deps.zip"):
+                        continue
+                    target.addfile(member, source.extractfile(member) if member.isfile() else None)
+                stamp = f'# Generated from exact clean source commit.\nCOMMIT = "{commit}"\n'.encode()
+                info = tarfile.TarInfo("surplushash/_build.py")
+                info.size, info.mode = len(stamp), 0o644
+                target.addfile(info, io.BytesIO(stamp))
+                payload = dependencies.read_bytes()
+                info = tarfile.TarInfo("surplushash/runtime-deps.zip")
+                info.size, info.mode = len(payload), 0o644
+                target.addfile(info, io.BytesIO(payload))
+        with tempfile.TemporaryDirectory(prefix="surplushash-build-") as directory:
+            # This is our own archive of the selected clean Git commit, not an
+            # untrusted update. Prepare packages before signing.
+            with tarfile.open(archive) as source:
+                source.extractall(directory, filter="data")
+            (Path(directory) / "surplushash/runtime-deps.zip").unlink()
+            subprocess.run(["uv", "build", "--out-dir", str(args.output.absolute()), directory],
+                           check=True, timeout=120)
+    if args.prepare_only:
+        print(f"Prepared {archive.name}; source commit {commit}")
+        return 0
     signing_options = (["--no-options", "--batch", "--no-tty", "--pinentry-mode", "error"] if args.non_interactive
                        else ["--batch", "--pinentry-mode", "ask"])
     try:

@@ -183,3 +183,82 @@ def test_bundled_production_certificate_matches_independently_confirmed_primary(
     listing = run_gpg(home, ("--with-colons", "--with-subkey-fingerprint", "--list-keys"), "fingerprint")
     assert len([line for line in listing.splitlines() if line.startswith("pub:")]) == 1
     assert f"fpr:::::::::{APP_GPG_FINGERPRINT}:" in listing
+
+
+def test_builder_prepare_and_sign_separately(signing_key, tmp_path: Path, monkeypatch) -> None:
+    import io
+    import tarfile
+    import zipfile
+
+    from qa import build_release as builder
+    from tests.test_app_discovery import make_archive
+
+    _, pin, key, home = signing_key
+    commit = "a" * 40
+    fixture = tmp_path / "fixture.tar.gz"
+    make_archive(fixture)
+    with tarfile.open(fixture) as source:
+        raw = io.BytesIO()
+        with tarfile.open(fileobj=raw, mode="w") as target:
+            for member in source:
+                target.addfile(member, source.extractfile(member))
+    monkeypatch.setattr(builder, "git", lambda *args: (
+        commit if args[0] == "rev-parse" else
+        '__version__ = "0.3.1"\n' if args[0] == "show" else ""))
+    monkeypatch.setattr(builder, "APP_GPG_FINGERPRINT", pin)
+    monkeypatch.setattr(builder, "verify_archive", lambda a, s: verify_archive(a, s, key=key, fingerprint=pin))
+    check_output = subprocess.check_output
+    monkeypatch.setattr(builder.subprocess, "check_output", lambda command, **kwargs: (
+        raw.getvalue() if command[0] == "git" else check_output(command, **kwargs)))
+    run = subprocess.run
+    builds = []
+
+    def run_build(command, **kwargs):
+        if command[0] == "uv":
+            builds.append(command)
+            return subprocess.CompletedProcess(command, 0)
+        return run(command, **kwargs)
+
+    monkeypatch.setattr(builder.subprocess, "run", run_build)
+
+    bundles = []
+
+    def bundle(root, destination):
+        bundles.append(destination)
+        with zipfile.ZipFile(destination, "w"):
+            pass
+
+    monkeypatch.setattr(builder, "build_runtime_zip", bundle)
+    output = tmp_path / "output"
+    base = ["build_release.py", "--commit", commit, "--output", str(output)]
+    empty_home = tmp_path / "empty-keyring"
+    empty_home.mkdir(mode=0o700)
+    monkeypatch.setenv("GNUPGHOME", str(empty_home))
+    monkeypatch.setattr("sys.argv", [*base, "--prepare-only"])
+    assert builder.main() == 0
+    assert len(builds) == 1
+    archive = output / "surplushash-0.3.1-bundle-v2.tar.gz"
+    signature = Path(str(archive) + ".asc")
+    assert archive.is_file() and not signature.exists()
+    monkeypatch.setenv("GNUPGHOME", str(home))
+    monkeypatch.setattr("sys.argv", [*base, "--sign-only", "--sign", pin, "--non-interactive"])
+    assert builder.main() == 0
+    assert len(builds) == len(bundles) == 1
+    verify_archive(archive, signature, key=key, fingerprint=pin)
+    with pytest.raises(SystemExit):
+        builder.main()
+    signature.unlink()
+    archive.write_bytes(b"not a bundle")
+    with pytest.raises(SystemExit):
+        builder.main()
+    make_archive(archive, version="0.3.2")
+    with pytest.raises(SystemExit):
+        builder.main()
+    archive.unlink()
+    with pytest.raises(SystemExit):
+        builder.main()
+    assert len(builds) == len(bundles) == 1
+    monkeypatch.setattr("sys.argv", [*base, "--prepare-only", "--sign-only"])
+    with pytest.raises(SystemExit) as ended:
+        builder.main()
+    assert ended.value.code == 2

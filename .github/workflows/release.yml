@@ -102,7 +102,29 @@ jobs:
             sed "s|](docs/|](https://github.com/$GH_REPO/blob/$GITHUB_SHA/docs/|g" > "$output/release-notes.md"
           printf 'output=%s\n' "$output" >> "$GITHUB_OUTPUT"
 
-      - name: Build, sign and verify archive, packages and tag
+      - name: Build and validate release artifacts
+        env:
+          OUTPUT: ${{ steps.prepare.outputs.output }}
+        run: |
+          python3 qa/build_release.py --commit "$GITHUB_SHA" --prepare-only --output "$OUTPUT"
+          python - "$OUTPUT" "$VERSION" "$GITHUB_SHA" <<'PY'
+          import sys
+          from pathlib import Path
+          from tempfile import TemporaryDirectory
+          from qa.check_artifacts import check
+          from surplushash.app_release import extract_archive
+
+          output, version, commit = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
+          archive = output / f"surplushash-{version}-bundle-v2.tar.gz"
+          # Extraction also requires runtime-deps.zip.
+          with TemporaryDirectory() as work:
+              source = Path(work) / "source"
+              if extract_archive(archive, source) != (version, commit):
+                  raise SystemExit("Prepared bundle version or commit disagrees with release source")
+              check(output, source=source, version=version)
+          PY
+
+      - name: Sign and verify archive and tag
         env:
           RELEASE_GPG_PRIVATE_KEY: ${{ secrets.RELEASE_GPG_PRIVATE_KEY }}
           OUTPUT: ${{ steps.prepare.outputs.output }}
@@ -130,23 +152,7 @@ jobs:
               END { exit !(count == 1 && matched) }
             ' || { echo "The imported signing key must match the pinned primary fingerprint." >&2; exit 1; }
 
-          python3 qa/build_release.py --commit "$GITHUB_SHA" --sign "$FINGERPRINT" --non-interactive --output "$OUTPUT"
-          python - "$OUTPUT" "$VERSION" "$GITHUB_SHA" <<'PY'
-          import sys
-          from pathlib import Path
-          from tempfile import TemporaryDirectory
-          from qa.check_artifacts import check
-          from surplushash.app_release import extract_archive
-
-          output, version, commit = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
-          archive = output / f"surplushash-{version}-bundle-v2.tar.gz"
-          # The builder verified the detached signature. Extraction also requires runtime-deps.zip.
-          with TemporaryDirectory() as work:
-              source = Path(work) / "source"
-              if extract_archive(archive, source) != (version, commit):
-                  raise SystemExit("Signed bundle version or commit disagrees with release source")
-              check(output, source=source, version=version)
-          PY
+          python3 qa/build_release.py --commit "$GITHUB_SHA" --sign-only --sign "$FINGERPRINT" --non-interactive --output "$OUTPUT"
 
           printf '%s\n' 'batch' 'no-tty' 'pinentry-mode error' > "$GNUPGHOME/gpg.conf"
           git config user.name "github-actions[bot]"
