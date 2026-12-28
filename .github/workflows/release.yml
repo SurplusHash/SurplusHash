@@ -189,29 +189,5 @@ jobs:
           }
           verify_remote_tag
 
-          archive="surplushash-$VERSION-bundle-v2.tar.gz"
-          signature="$archive.asc"
-          gh release create "$TAG" --verify-tag --draft --prerelease --title "SurplusHash $TAG" \
-            --target "$GITHUB_SHA" --notes-file "$OUTPUT/release-notes.md" "$OUTPUT/$archive" "$OUTPUT/$signature"
-
-          validate_release() {
-            jq -e --arg tag "$TAG" --arg archive "$archive" --arg signature "$signature" \
-              --arg archive_hash "sha256:$(sha256sum "$OUTPUT/$archive" | cut -d ' ' -f1)" \
-              --arg signature_hash "sha256:$(sha256sum "$OUTPUT/$signature" | cut -d ' ' -f1)" \
-              --argjson draft "$1" '
-                .tag_name == $tag and .draft == $draft and .prerelease == true
-                and ([.assets[] | [.name, .state, .digest]] | sort) ==
-                  ([[$archive, "uploaded", $archive_hash], [$signature, "uploaded", $signature_hash]] | sort)
-              '
-          }
-
-          draft=$(gh api --paginate --slurp "repos/$GH_REPO/releases?per_page=100" |
-            jq -ce --arg tag "$TAG" '[.[][] | select(.tag_name == $tag)] | if length == 1 then .[0] else error("Expected one release for the tag") end')
-          validate_release true <<< "$draft"
-          id=$(jq -er '.id | numbers' <<< "$draft")
+          bash qa/publish_release.sh
           verify_remote_tag
-          gh api --method PATCH "repos/$GH_REPO/releases/$id" -F draft=false > /dev/null
-          published=$(gh api "repos/$GH_REPO/releases/tags/$TAG")
-          validate_release false <<< "$published"
-          verify_remote_tag
-          jq -er --argjson id "$id" 'select(.id == $id) | .html_url, (.assets[].name)' <<< "$published"
