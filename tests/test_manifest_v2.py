@@ -10,11 +10,11 @@ from pathlib import Path
 
 import pytest
 
-from sparehash.deployment import DeploymentError, Tree
-from sparehash.install_ledger import Ledger
-from sparehash.install_manifest import StoreContext, StoreError, locked_store
-from sparehash.receipt_migration import transform_v1_to_v2_artifact
-from sparehash.xmrig_ledger import (
+from surplushash.deployment import DeploymentError, Tree
+from surplushash.install_ledger import Ledger
+from surplushash.install_manifest import StoreContext, StoreError, locked_store
+from surplushash.receipt_migration import transform_v1_to_v2_artifact
+from surplushash.xmrig_ledger import (
     PACKAGE_DIR,
     Action,
     Artifact,
@@ -24,7 +24,7 @@ from sparehash.xmrig_ledger import (
     Membership,
     UserIdentity,
 )
-from sparehash.xmrig_manifest import (
+from surplushash.xmrig_manifest import (
     MANIFEST_ROOT,
     Manifest,
     VersionRecord,
@@ -36,7 +36,7 @@ from tests.xmrig_layout_fixtures import DATE, canonical_manifest, source_for
 
 VERSION = "xmrig-6.26.0"
 INSTALL_ID = "b" * 32
-CONFIG = "/etc/sparehash/config.toml"
+CONFIG = "/etc/surplushash/config.toml"
 
 
 def _sha(seed: str) -> str:
@@ -48,7 +48,7 @@ def _layout(opt: str = "/opt", local: str = "/usr/local") -> dict[str, str]:
 
 
 def _listing(count: int = 128) -> list[tuple[str, str]]:
-    package = [(f"sparehash/m{index:03d}.py", _sha(f"m{index}")) for index in range(count - 8)]
+    package = [(f"surplushash/m{index:03d}.py", _sha(f"m{index}")) for index in range(count - 8)]
     templates = [(f"systemd/u{index:02d}.in", _sha(f"u{index}")) for index in range(8)]
     return package + templates
 
@@ -60,8 +60,8 @@ def _installer(count: int, *, phase: str = "installing", state: str = "applied")
     config = Artifact(CONFIG, CONFIG, "file", True, 0, 0, 0o644, 1, 900, "a" * 64)
     actions = (Action(1, INSTALL_ID, DATE, "write-file", CONFIG, state),)
     return Installer(2, phase, (UserIdentity("user", "xmrig", 996, 996, False),
-                                GroupIdentity("group", "sparehash", 983, True)),
-                     (Membership("osint", 1000, "sparehash", 983, True),), (*artifacts, config), actions)
+                                GroupIdentity("group", "surplushash", 983, True)),
+                     (Membership("osint", 1000, "surplushash", 983, True),), (*artifacts, config), actions)
 
 
 def _manifest(count: int = 128, *, layout: dict[str, str] | None = None,
@@ -75,7 +75,7 @@ def _manifest(count: int = 128, *, layout: dict[str, str] | None = None,
 
 
 def _context(root: Path) -> StoreContext:
-    from sparehash.xmrig_paths import PathTrust
+    from surplushash.xmrig_paths import PathTrust
     return StoreContext(PathTrust(root, os.getuid()), timeout=0, create=True)
 
 
@@ -123,7 +123,7 @@ def test_rejects_forged_or_overbudget_receipts(tmp_path: Path) -> None:
 
     with locked_store(context) as store:
         store.write(good)
-    published = (tmp_path / "var/lib/sparehash/install-manifest.json").read_bytes()
+    published = (tmp_path / "var/lib/surplushash/install-manifest.json").read_bytes()
 
     forged_path = replace(good, installer=replace(good.installer,  # type: ignore[arg-type]
                                                   artifacts=(Artifact(CONFIG, "/tmp/evil", "file", True, 0, 0, 0o644, 1, 2, "a" * 64),)))
@@ -159,11 +159,11 @@ def test_rejects_forged_or_overbudget_receipts(tmp_path: Path) -> None:
     with pytest.raises(ManifestError):
         _ = format_manifest(good, schema=3)
 
-    os.link(tmp_path / "var/lib/sparehash/install-manifest.json", tmp_path / "linked")
+    os.link(tmp_path / "var/lib/surplushash/install-manifest.json", tmp_path / "linked")
     with locked_store(context) as store, pytest.raises(StoreError):
         _ = store.read()
     os.unlink(tmp_path / "linked")
-    assert (tmp_path / "var/lib/sparehash/install-manifest.json").read_bytes() == published
+    assert (tmp_path / "var/lib/surplushash/install-manifest.json").read_bytes() == published
 
     with locked_store(context) as outer:
         with locked_store(context) as inner:
@@ -188,11 +188,11 @@ def test_rejects_forged_or_overbudget_receipts(tmp_path: Path) -> None:
             low, near, count = middle, candidate, middle
     with locked_store(context) as store:
         store.write(near)
-    before = (tmp_path / "var/lib/sparehash/install-manifest.json").read_bytes()
+    before = (tmp_path / "var/lib/surplushash/install-manifest.json").read_bytes()
     with pytest.raises(DeploymentError) as refusal:
         _ = ledger.begin(CONFIG, "write-file")
     assert refusal.value.stage == "manifest-budget"
-    assert (tmp_path / "var/lib/sparehash/install-manifest.json").read_bytes() == before
+    assert (tmp_path / "var/lib/surplushash/install-manifest.json").read_bytes() == before
     assert count > 0
 
 
@@ -214,7 +214,7 @@ def test_translation_preserves_unowned() -> None:
     record = transform_v1_to_v2_artifact(unowned, _layout("/var/opt", "/var/usrlocal"))
     assert record["created"] is False
     assert record["reason"] == "unowned"
-    assert record["path"] == "/var/opt/sparehash/src/sparehash/alpha.py"
+    assert record["path"] == "/var/opt/surplushash/src/surplushash/alpha.py"
 
     digestless = {**unowned, "created": True, "sha256": None}
     record = transform_v1_to_v2_artifact(digestless, _layout())

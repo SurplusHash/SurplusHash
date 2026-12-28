@@ -4,9 +4,9 @@ import json
 from dataclasses import replace
 from pathlib import Path
 
-from sparehash import cli_config
-from sparehash.config import Config, Cpu, Gaming, Hugepages, Pool, Thermal, save
-from sparehash.wizard import run_interactive
+from surplushash import cli_config
+from surplushash.config import Config, Cpu, Gaming, Hugepages, Pool, Thermal, save
+from surplushash.wizard import run_interactive
 from tests.test_wizard import ACCOUNT, CAPS, SENSOR, WALLET
 
 

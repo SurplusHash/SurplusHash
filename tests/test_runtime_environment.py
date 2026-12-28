@@ -7,14 +7,14 @@ import os
 from contextlib import redirect_stderr
 from unittest.mock import patch
 
-from sparehash import runtime
+from surplushash import runtime
 
 
 def test_controller_denies_without_notify_socket_before_config_access() -> None:
     environment = {
-        "SPAREHASH_RUN_DIR": "/untrusted/run",
-        "SPAREHASH_HWMON_ROOT": "/untrusted/hwmon",
-        "SPAREHASH_STATE_FILE": "/untrusted/state",
+        "SURPLUSHASH_RUN_DIR": "/untrusted/run",
+        "SURPLUSHASH_HWMON_ROOT": "/untrusted/hwmon",
+        "SURPLUSHASH_STATE_FILE": "/untrusted/state",
     }
     with (
         patch.dict(os.environ, environment, clear=True),

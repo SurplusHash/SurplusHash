@@ -5,7 +5,7 @@ import unittest
 import warnings
 from pathlib import Path
 
-from sparehash.config import Config, ConfigError, Cpu, Thermal, load, save, validate
+from surplushash.config import Config, ConfigError, Cpu, Thermal, load, save, validate
 
 
 class ConfigTests(unittest.TestCase):

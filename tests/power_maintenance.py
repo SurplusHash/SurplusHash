@@ -7,10 +7,10 @@ from dataclasses import replace
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from sparehash import config, wizard
-from sparehash.controller_io import Observation, SampleId
-from sparehash.power import Evidence, PowerSample, blocked, read_sysfs
-from sparehash.runtime import Providers
+from surplushash import config, wizard
+from surplushash.controller_io import Observation, SampleId
+from surplushash.power import Evidence, PowerSample, blocked, read_sysfs
+from surplushash.runtime import Providers
 from tests.install_fixture import capabilities
 
 
@@ -183,10 +183,10 @@ class MaintenanceTests(unittest.TestCase):
         monitor.backend.query.return_value = future
         observations: list[Observation] = []
         cfg = config.Config(power=config.Power(True), gaming=config.Gaming(False))
-        with patch("sparehash.runtime.power.PowerMonitor", return_value=monitor), patch(
-            "sparehash.runtime.thermal.find_sensor", return_value=None
-        ), patch("sparehash.runtime.power.read_sysfs", return_value=evidence), patch(
-            "sparehash.runtime.time.monotonic", return_value=0
+        with patch("surplushash.runtime.power.PowerMonitor", return_value=monitor), patch(
+            "surplushash.runtime.thermal.find_sensor", return_value=None
+        ), patch("surplushash.runtime.power.read_sysfs", return_value=evidence), patch(
+            "surplushash.runtime.time.monotonic", return_value=0
         ):
             provider = Providers(cfg, lambda action: action())
             provider.finish = observations.append

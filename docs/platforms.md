@@ -3,7 +3,7 @@
 ## Evidence and support labels
 
 Linux x86_64, Python >=3.11 and systemd PID 1 are required. The optional
-[external policies](external-policies.md) use urllib3. SpareHash has no
+[external policies](external-policies.md) use urllib3. SurplusHash has no
 `python3-systemd`, Lutris or GameMode dependency.
 
 | Evidence | Tested image | Scope |
@@ -80,19 +80,19 @@ Interactive setup asks about wallet/pool, CPU, optional thermal/hugepages,
 best-effort detection and optional hook accounts. Boot enablement and starting
 now are separate choices, both default Yes; unattended installs use those defaults
 unless `--no-start` / `--no-enable` are supplied. The miner unit remains static,
-never directly enabled by the installer. `sparehash start` enables/starts the
+never directly enabled by the installer. `surplushash start` enables/starts the
 controller; `stop` stops both services but does not disable future boot startup.
 
-The installer creates/reuses **groups `sparehash` and `xmrig` and a system user
-`xmrig`**, not a `sparehash` user. `xmrig` has no home creation and a nologin shell;
+The installer creates/reuses **groups `surplushash` and `xmrig` and a system user
+`xmrig`**, not a `surplushash` user. `xmrig` has no home creation and a nologin shell;
 the controller runs as root, the miner only as unprivileged `xmrig`.
 
 | Object | Ownership / mode |
 | --- | --- |
-| Public `config.toml` | root:`sparehash`, 0644 |
-| API-bearing `xmrig.json` | root:`sparehash`, 0640 |
+| Public `config.toml` | root:`surplushash`, 0644 |
+| API-bearing `xmrig.json` | root:`surplushash`, 0640 |
 | Miner fallback `xmrig.runtime.json` | root:`xmrig`, 0640 |
-| Controller socket | root:`sparehash`, 0660 in protected `/run/sparehash/ipc` (0750); systemd parent stays root:root/0711 |
+| Controller socket | root:`surplushash`, 0660 in protected `/run/surplushash/ipc` (0750); systemd parent stays root:root/0711 |
 | Installed source/CLI/units | Root-owned; unprivileged callers cannot alter them |
 
 Group access is powerful: trusted peers may pause/resume and send gaming hooks.
@@ -120,17 +120,17 @@ reasons, timing objectives, status and attribution.
 
 ## Paths and removal
 
-Logical roots are `/opt/sparehash`, `/opt/xmrig`, `/usr/local/bin`,
-`/etc/sparehash` and `/var/lib/sparehash`. Atomic OS redirects are pinned through
+Logical roots are `/opt/surplushash`, `/opt/xmrig`, `/usr/local/bin`,
+`/etc/surplushash` and `/var/lib/surplushash`. Atomic OS redirects are pinned through
 the existing trusted layout grammar (`/opt` → `/var/opt`, `/usr/local` →
 `/var/usrlocal` on the tested Bazzite image); the installer never changes them.
-Source is under `/opt/sparehash/src`; managed XMRig, when installed, is under
+Source is under `/opt/surplushash/src`; managed XMRig, when installed, is under
 `/opt/xmrig/current`. `--use-existing` explicitly permits a root-protected,
 unprivileged-probed external artifact; it is not adopted as owned for removal.
 
 ```sh
-sudo sparehash uninstall
-sudo sparehash uninstall --purge
+sudo surplushash uninstall
+sudo surplushash uninstall --purge
 ```
 
 Removal is network-free and needs no controller IPC. It retires first, stops and
@@ -169,7 +169,7 @@ The owner-confirmed application primary pin is
 Remove the previous release using its supported uninstall command and freshly
 install v0.4.0; there is no backward-compatible migration.
 
-For v0.4+ applications, `sparehash --version` and `sparehash update --check` need
+For v0.4+ applications, `surplushash --version` and `surplushash update --check` need
 neither root nor controller access. Root `update`, `update --from ARCHIVE` and
 `update --recover` use one authenticated pipeline/transaction. Recovery also works
 through the protected previous-source CLI when live source is broken. Configuration,

@@ -9,12 +9,12 @@ from unittest import mock
 
 import pytest
 
-from sparehash import bootstrap, install
-from sparehash.bootstrap import Bootstrapper, ConsentRefused
-from sparehash.deployment import DeploymentError, Tree
-from sparehash.install_ledger import Ledger
-from sparehash.sysdetect import Capabilities
-from sparehash.xmrig_ledger import PACKAGE_DIR, TEMPLATE_DIR
+from surplushash import bootstrap, install
+from surplushash.bootstrap import Bootstrapper, ConsentRefused
+from surplushash.deployment import DeploymentError, Tree
+from surplushash.install_ledger import Ledger
+from surplushash.sysdetect import Capabilities
+from surplushash.xmrig_ledger import PACKAGE_DIR, TEMPLATE_DIR
 
 
 def capabilities() -> Capabilities:
@@ -23,15 +23,15 @@ def capabilities() -> Capabilities:
 
 
 def make_source(root: Path, modules: tuple[str, ...] = ("__init__.py", "__main__.py", "alpha.py")) -> Path:
-    package = root / "sparehash"
+    package = root / "surplushash"
     package.mkdir(parents=True)
     for name in modules:
         _ = (package / name).write_text(f"# {name}\nvalue = {len(name)}\n", encoding="utf-8")
     (package / "runtime-deps.zip").write_bytes(b"PK\x05\x06" + bytes(18))
     templates = root / "systemd"
     templates.mkdir()
-    _ = (templates / "sparehash.service.in").write_text("[Unit]\nDescription=x\n", encoding="utf-8")
-    _ = (templates / "sparehash-xmrig.service.in").write_text("[Unit]\nDescription=y\n", encoding="utf-8")
+    _ = (templates / "surplushash.service.in").write_text("[Unit]\nDescription=x\n", encoding="utf-8")
+    _ = (templates / "surplushash-xmrig.service.in").write_text("[Unit]\nDescription=y\n", encoding="utf-8")
     return root
 
 
@@ -53,7 +53,7 @@ def snapshot(root: Path) -> dict[str, bytes]:
 def test_accepts_consented_protected_bootstrap(tmp_path: Path) -> None:
     source = make_source(tmp_path / "source")
     tree = make_tree(tmp_path / "host")
-    foreign_dir = tree.path("/opt/sparehash")
+    foreign_dir = tree.path("/opt/surplushash")
     foreign_dir.mkdir(mode=0o755)
     foreign = foreign_dir / "keep.txt"
     _ = foreign.write_bytes(b"foreign sentinel")
@@ -67,11 +67,11 @@ def test_accepts_consented_protected_bootstrap(tmp_path: Path) -> None:
 
     assert not staged.exists()
     for name in ("__init__.py", "__main__.py", "alpha.py", "runtime-deps.zip"):
-        assert tree.path(PACKAGE_DIR + "/" + name).read_bytes() == (source / "sparehash" / name).read_bytes()
-    assert tree.path(TEMPLATE_DIR + "/sparehash.service.in").read_bytes() == (source / "systemd/sparehash.service.in").read_bytes()
+        assert tree.path(PACKAGE_DIR + "/" + name).read_bytes() == (source / "surplushash" / name).read_bytes()
+    assert tree.path(TEMPLATE_DIR + "/surplushash.service.in").read_bytes() == (source / "systemd/surplushash.service.in").read_bytes()
 
-    shim = tree.path("/usr/local/bin/sparehash")
-    expected_shim = bootstrap.SHIM_TEMPLATE.format(source=str(tree.path("/opt/sparehash/src"))).encode("utf-8")
+    shim = tree.path("/usr/local/bin/surplushash")
+    expected_shim = bootstrap.SHIM_TEMPLATE.format(source=str(tree.path("/opt/surplushash/src"))).encode("utf-8")
     assert shim.read_bytes() == expected_shim
     assert shim.stat().st_mode & 0o777 == 0o755
     assert foreign.read_bytes() == b"foreign sentinel"
@@ -120,15 +120,15 @@ def test_staging_cleanup_refuses_unexpected_or_changed_content(tmp_path: Path, c
             if change == "foreign":
                 foreign.write_bytes(b"preserve foreign content")
             else:
-                (staged / "sparehash/alpha.py").write_bytes(b"changed snapshot")
+                (staged / "surplushash/alpha.py").write_bytes(b"changed snapshot")
 
     with mock.patch.object(Bootstrapper, "_install_file", publish_then_change), pytest.raises(DeploymentError, match="retained for inspection"):
         boot.publish(staged, ledger)
-    assert staged.exists() and (staged / "sparehash/__main__.py").exists()
+    assert staged.exists() and (staged / "surplushash/__main__.py").exists()
     if change == "foreign":
         assert foreign.read_bytes() == b"preserve foreign content"
     else:
-        assert (staged / "sparehash/alpha.py").read_bytes() == b"changed snapshot"
+        assert (staged / "surplushash/alpha.py").read_bytes() == b"changed snapshot"
 
 
 def test_refuses_without_mutation(tmp_path: Path) -> None:
@@ -164,7 +164,7 @@ def test_refuses_without_mutation(tmp_path: Path) -> None:
           mock.patch.object(install.Capabilities, "detect", return_value=capabilities()),
           mock.patch.object(install.pwd, "getpwnam", side_effect=KeyError),
           mock.patch.object(install.grp, "getgrnam", side_effect=KeyError),
-          mock.patch("sparehash.systemd.probe_cpuweight_idle") as probe):
+          mock.patch("surplushash.systemd.probe_cpuweight_idle") as probe):
         code = install.main(["--preflight", "--json"], geteuid=lambda: 0)
     assert code == 0
     probe.assert_not_called()

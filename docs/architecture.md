@@ -1,20 +1,20 @@
-# SpareHash Architecture
+# SurplusHash Architecture
 
-This document explains the design invariants and major components of SpareHash.
+This document explains the design invariants and major components of SurplusHash.
 It is intended for contributors and reviewers who need to understand the system
 without access to the original planning conversations.
 
 ## Overview
 
-SpareHash is a fail-closed safety controller around an unprivileged XMRig
-process. The controller (`sparehash.service`) runs as root, observes the host,
-and decides whether mining is allowed. The miner (`sparehash-xmrig.service`)
+SurplusHash is a fail-closed safety controller around an unprivileged XMRig
+process. The controller (`surplushash.service`) runs as root, observes the host,
+and decides whether mining is allowed. The miner (`surplushash-xmrig.service`)
 runs as the dedicated `xmrig` user and is started only after a fresh
 authorization from the controller.
 
 ```
 ┌──────────────────────┐     IPC      ┌──────────────────────┐
-│  sparehash.service   │◄────────────►│ sparehash-xmrig.svc  │
+│  surplushash.service   │◄────────────►│ surplushash-xmrig.svc  │
 │  (root controller)   │  authorize   │ (xmrig user miner)   │
 └──────────────────────┘              └──────────────────────┘
          │
@@ -99,9 +99,9 @@ mining is allowed. There are four blockers:
 | battery | UPower + `/sys/class/power_supply` | Unknown or stale state inhibits mining |
 | gaming | Lutris-derived Steam reaper scan | Genuine scan failures/stale results inhibit; successful no-match may clear |
 | thermal | CPU sensor (`coretemp`, `k10temp`, `zenpower`) | Default off; when enabled, missing/unreadable sensor inhibits mining |
-| manual | `sparehash pause` / `sparehash resume` | Persists across controller restarts via state file |
+| manual | `surplushash pause` / `surplushash resume` | Persists across controller restarts via state file |
 
-Debug blockers (`sparehash debug set-blocker`) are synthetic and only add to
+Debug blockers (`surplushash debug set-blocker`) are synthetic and only add to
 the real blockers. Clearing a debug blocker never clears a real blocker. This
 prevents debug tooling from accidentally masking a real safety condition.
 
@@ -118,24 +118,24 @@ generation`. This means:
 ## Controller → miner lifecycle
 
 The miner unit is `static`, not `enabled`. It is started only by the controller
-through `systemctl start sparehash-xmrig.service`. The unit has:
+through `systemctl start surplushash-xmrig.service`. The unit has:
 
 ```ini
-BindsTo=sparehash.service
-ExecCondition=+/usr/local/bin/sparehash __authorize_miner__
-ExecStart=/usr/local/bin/sparehash __miner_exec__
+BindsTo=surplushash.service
+ExecCondition=+/usr/local/bin/surplushash __authorize_miner__
+ExecStart=/usr/local/bin/surplushash __miner_exec__
 User=xmrig
 Group=xmrig
 ```
 
 `BindsTo=` ensures the miner stops if the controller stops. The `+` prefix on
 `ExecCondition=` runs the condition as root so it can open the control socket
-(which is `root:sparehash 0660`). The actual miner process runs as `xmrig`.
+(which is `root:surplushash 0660`). The actual miner process runs as `xmrig`.
 
 ## IPC trust and authorization
 
-The control socket is a Unix domain socket at `/run/sparehash/ipc/control.sock`,
-owned `root:sparehash` with mode `0660`. The server uses `SO_PEERCRED` to learn
+The control socket is a Unix domain socket at `/run/surplushash/ipc/control.sock`,
+owned `root:surplushash` with mode `0660`. The server uses `SO_PEERCRED` to learn
 the caller's UID/GID.
 
 - Root-only verbs: `reload`, `debug-set`, `debug-clear`, `authorize-start`,
@@ -147,7 +147,7 @@ Per-UID rate limiting prevents a local user from flooding the socket.
 ## Durable external lifecycle lease
 
 `lifecycle_lease.py` stores one active record at
-`/var/lib/sparehash/lifecycle-lease.json`: `request_id`, `purpose` (`update` or
+`/var/lib/surplushash/lifecycle-lease.json`: `request_id`, `purpose` (`update` or
 `uninstall`), and a unique token unrelated to the controller generation.
 `begin-update` persists the hold before acknowledgment. Replaying the same
 active request ID and purpose returns the same token without invalidating state
@@ -164,7 +164,7 @@ an uncommitted hold, but cannot lift committed retirement.
 Public root uninstall is controller-independent, not an IPC commit. It checks
 protected receipts and the sidecar first: absent holds are allowed, existing
 uninstall holds are retained, and update/corrupt/unreadable holds refuse before
-effects. It durably writes `/var/lib/sparehash/lifecycle.json`, disables/stops
+effects. It durably writes `/var/lib/surplushash/lifecycle.json`, disables/stops
 the controller, stops the miner, and requires fresh empty-cgroup proof before
 hugepage restoration and receipt-owned file/version/account removal. It creates
 no lease and makes no controller request. Configuration is retained by default.
@@ -176,21 +176,21 @@ clear the sidecar lease.
 
 ## Best-effort gaming flow
 
-A gaming user calls `sparehash gaming-start`. The controller records the peer
+A gaming user calls `surplushash gaming-start`. The controller records the peer
 UID in a `hooks` set and activates the gaming blocker. The user must later call
-`sparehash gaming-end` to remove their UID from the set. Independently, the
+`surplushash gaming-end` to remove their UID from the set. Independently, the
 existing gaming worker scans Steam reaper arguments once per second. Recognised
 games or scan failures keep the gaming blocker active regardless of hook state.
 
-This design trusts gaming users: a member of the `sparehash` group can block
+This design trusts gaming users: a member of the `surplushash` group can block
 mining indefinitely by never sending `gaming-end`. Only add users you trust.
 
 ### Gaming observation and account modules
 
-`sparehash/gaming_scan.py` is the single automatic detector: a bounded,
+`surplushash/gaming_scan.py` is the single automatic detector: a bounded,
 standard-library-only adaptation of Lutris's pinned Steam reaper function,
 recognising any numeric App ID. See `THIRD_PARTY_NOTICES.md` for GPL attribution.
-`sparehash/gaming.py` retains NSS/name validation and fixed authenticated hooks;
+`surplushash/gaming.py` retains NSS/name validation and fixed authenticated hooks;
 there is no GameMode polling, session-completeness guard or log-reader fallback.
 
 Each immutable scan carries a monotonic timestamp. The controller checks its
@@ -222,9 +222,9 @@ values depend on system load, detection queues, and job scheduling.
 
 ### Manual pause independence
 
-Manual pause (`sparehash pause`) and gaming blockers are separate. Both must
+Manual pause (`surplushash pause`) and gaming blockers are separate. Both must
 clear for mining to start. Manual pause persists across controller restarts via
-state file. `sparehash resume` clears only the manual pause and cannot bypass
+state file. `surplushash resume` clears only the manual pause and cannot bypass
 an active gaming blocker.
 
 ## Battery evidence
@@ -265,7 +265,7 @@ files or invoke imperative installers. An externally provisioned deployment
 `install.sh` or installer receipts.
 
 The runtime entry point (`runtime.run()`) strips test environment variables
-(`SPAREHASH_RUN_DIR`, `SPAREHASH_HWMON_ROOT`, `SPAREHASH_STATE_FILE`) before
+(`SURPLUSHASH_RUN_DIR`, `SURPLUSHASH_HWMON_ROOT`, `SURPLUSHASH_STATE_FILE`) before
 accessing configuration. Protected paths come from fixed locations or explicit
 deployment descriptions, not environment overrides. The runtime does not import
 wizard or install command modules; it uses shared validation interfaces from
@@ -273,16 +273,16 @@ wizard or install command modules; it uses shared validation interfaces from
 
 Runtime reads:
 
-- `/etc/sparehash/config.toml` (public configuration, mode 0644)
-- `/etc/sparehash/xmrig.json` (generated XMRig config with API token, mode 0640)
-- `/etc/sparehash/deployment.json` (schema 1, deployment owner and layout)
+- `/etc/surplushash/config.toml` (public configuration, mode 0644)
+- `/etc/surplushash/xmrig.json` (generated XMRig config with API token, mode 0640)
+- `/etc/surplushash/deployment.json` (schema 1, deployment owner and layout)
 - `/opt/xmrig/current` (managed binary symlink)
 
 Runtime manages:
 
-- `/var/lib/sparehash/` (runtime state, leases, manifests)
-- `/run/sparehash/ipc/` (protected IPC socket)
-- `/run/sparehash-miner/private/` (protected operation spec/benchmark config)
+- `/var/lib/surplushash/` (runtime state, leases, manifests)
+- `/run/surplushash/ipc/` (protected IPC socket)
+- `/run/surplushash-miner/private/` (protected operation spec/benchmark config)
 - systemd unit lifecycle (start/stop/authorize)
 
 Runtime does not:
@@ -293,14 +293,14 @@ Runtime does not:
 - Claim ownership of `/usr`, `/opt`, `/etc` package content
 
 Native packaging remains deferred; the former proposal is preserved in
-[Git history](https://github.com/barrelful/sparehash/blob/af7f2cf/docs/packaging-roadmap.md),
+[Git history](https://github.com/SurplusHash/SurplusHash/blob/af7f2cf/docs/packaging-roadmap.md),
 not shipped as an approved distribution channel.
 
 ## Hugepage lease and restore
 
 Hugepages are optional and default to off. When enabled and a single NUMA node
 is detected, the controller reserves 2MiB pages before starting the miner and
-records a lease in `/var/lib/sparehash/hugepages.json`.
+records a lease in `/var/lib/surplushash/hugepages.json`.
 
 The lease contains:
 
@@ -317,7 +317,7 @@ status output reports a degraded state.
 ## Install receipts and ledger
 
 The installer uses a write-ahead ledger stored in
-`/var/lib/sparehash/install-manifest.json`. Every created file, directory,
+`/var/lib/surplushash/install-manifest.json`. Every created file, directory,
 identity, group membership, and action is recorded. Uninstall removes only
 recorded artifacts that still match their recorded SHA-256, ownership, and
 mode.
@@ -344,22 +344,22 @@ that refusal. Native packaging and benchmark are also deferred.
 
 MSR access would require either a kernel module, a setuid helper, or privileged
 instructions. All of these increase the attack surface and could affect other
-workloads. SpareHash v0.2 deliberately excludes MSR optimisation. The rendered
+workloads. SurplusHash v0.2 deliberately excludes MSR optimisation. The rendered
 XMRig config sets `rdmsr: false` and `wrmsr: false`, and the config schema
 rejects any enabled MSR section.
 
 ## Reading list
 
-- `sparehash/controller.py` — state machine
-- `sparehash/controller_io.py` — IPC verbs and authorization
-- `sparehash/runtime.py` — controller assembly and owner loop
-- `sparehash/runtime_jobs.py` — serialized systemd jobs
-- `sparehash/runtime_spec.py` — miner exec authorization
-- `sparehash/lifecycle_lease.py`, `sparehash/lifecycle.py`: durable hold and retirement
-- `sparehash/cli_uninstall.py`: retirement before receipt-owned removal
-- `sparehash/state.py` — blocker registry
-- `sparehash/ipc.py` — Unix socket transport
-- `sparehash/power.py`, `sparehash/thermal.py`, `sparehash/gaming_scan.py` — automatic blockers
-- `sparehash/install_ledger.py`, `sparehash/xmrig_manifest.py` — receipts
-- `sparehash/xmrig_paths.py`, `sparehash/xmrig_layout.py` — path trust
-- `systemd/sparehash*.service.in` — unit templates
+- `surplushash/controller.py` — state machine
+- `surplushash/controller_io.py` — IPC verbs and authorization
+- `surplushash/runtime.py` — controller assembly and owner loop
+- `surplushash/runtime_jobs.py` — serialized systemd jobs
+- `surplushash/runtime_spec.py` — miner exec authorization
+- `surplushash/lifecycle_lease.py`, `surplushash/lifecycle.py`: durable hold and retirement
+- `surplushash/cli_uninstall.py`: retirement before receipt-owned removal
+- `surplushash/state.py` — blocker registry
+- `surplushash/ipc.py` — Unix socket transport
+- `surplushash/power.py`, `surplushash/thermal.py`, `surplushash/gaming_scan.py` — automatic blockers
+- `surplushash/install_ledger.py`, `surplushash/xmrig_manifest.py` — receipts
+- `surplushash/xmrig_paths.py`, `surplushash/xmrig_layout.py` — path trust
+- `systemd/surplushash*.service.in` — unit templates

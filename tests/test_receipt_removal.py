@@ -7,13 +7,13 @@ import unittest
 from pathlib import Path
 from typing import final
 
-from sparehash import install
-from sparehash.install_ledger import Ledger
-from sparehash.install_manifest import locked_store
-from sparehash.xmrig_ledger import PACKAGE_DIR, TEMPLATE_DIR
-from sparehash.xmrig_layout import CollisionError
-from sparehash.xmrig_manifest import Manifest
-from sparehash.xmrig_remove import remove_leaf_receipts
+from surplushash import install
+from surplushash.install_ledger import Ledger
+from surplushash.install_manifest import locked_store
+from surplushash.xmrig_ledger import PACKAGE_DIR, TEMPLATE_DIR
+from surplushash.xmrig_layout import CollisionError
+from surplushash.xmrig_manifest import Manifest
+from surplushash.xmrig_remove import remove_leaf_receipts
 from tests.test_install_receipts import PACKAGE, TEMPLATE, make_tree
 
 
@@ -27,7 +27,7 @@ class RemovalTests(unittest.TestCase):
         self.tree = make_tree(self.root)
 
     def build(self, created: bool = True) -> list[str]:
-        names = [PACKAGE + "alpha.py", PACKAGE + "beta.py", PACKAGE + "runtime-deps.zip", TEMPLATE + "sparehash.service.in"]
+        names = [PACKAGE + "alpha.py", PACKAGE + "beta.py", PACKAGE + "runtime-deps.zip", TEMPLATE + "surplushash.service.in"]
         for name in names:
             path = self.tree.path(name)
             _ = path.write_bytes(name.encode())
@@ -35,7 +35,7 @@ class RemovalTests(unittest.TestCase):
         ledger = Ledger(self.tree)
         ledger.initialize()
         if created:
-            install.bootstrap(ledger, ("/opt/sparehash", "/opt/sparehash/src", PACKAGE_DIR, TEMPLATE_DIR, *names))
+            install.bootstrap(ledger, ("/opt/surplushash", "/opt/surplushash/src", PACKAGE_DIR, TEMPLATE_DIR, *names))
         else:
             with locked_store(ledger.context()) as store:
                 store.write(Manifest("/opt/xmrig", ()))
@@ -51,7 +51,7 @@ class RemovalTests(unittest.TestCase):
         for name in names:
             self.assertFalse(self.tree.path(name).exists())
         self.assertFalse(self.tree.path(PACKAGE_DIR).exists())
-        self.assertFalse(self.tree.path("/opt/sparehash").exists())
+        self.assertFalse(self.tree.path("/opt/surplushash").exists())
 
     def test_refuses_when_authorized_file_changed(self) -> None:
         # Given
@@ -91,7 +91,7 @@ class RemovalTests(unittest.TestCase):
     def test_refuses_unknown_upper_descendant_before_deleting_any_leaf(self) -> None:
         # Given foreign content under the parent source directory
         names = self.build()
-        foreign = self.tree.path("/opt/sparehash/src/foreign")
+        foreign = self.tree.path("/opt/surplushash/src/foreign")
         foreign.mkdir(mode=0o755)
         # When / Then
         with self.assertRaises(CollisionError):
@@ -112,14 +112,14 @@ class RemovalTests(unittest.TestCase):
 
     def test_directory_receipt_alone_cannot_authorize_leaf_deletion(self) -> None:
         # Given files present under a created directory with no per-file receipts
-        names = [PACKAGE + "alpha.py", TEMPLATE + "sparehash.service.in"]
+        names = [PACKAGE + "alpha.py", TEMPLATE + "surplushash.service.in"]
         for name in names:
             path = self.tree.path(name)
             _ = path.write_bytes(name.encode())
             path.chmod(0o644)
         ledger = Ledger(self.tree)
         ledger.initialize()
-        install.bootstrap(ledger, ("/opt/sparehash", "/opt/sparehash/src", PACKAGE_DIR, TEMPLATE_DIR))
+        install.bootstrap(ledger, ("/opt/surplushash", "/opt/surplushash/src", PACKAGE_DIR, TEMPLATE_DIR))
         # When / Then a directory receipt alone grants no authority over its children
         with self.assertRaises(CollisionError):
             _ = remove_leaf_receipts(self.tree.trust)

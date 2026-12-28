@@ -13,10 +13,10 @@ from pathlib import Path
 from typing import final
 from unittest import mock
 
-from sparehash import xmrig_archive as archive
-from sparehash import xmrig_install as install
-from sparehash.xmrig_paths import parse_manifest
-from sparehash.xmrig_verify import VerifyError
+from surplushash import xmrig_archive as archive
+from surplushash import xmrig_install as install
+from surplushash.xmrig_paths import parse_manifest
+from surplushash.xmrig_verify import VerifyError
 from tests.xmrig_layout_fixtures import (
     FakeGate,
     Layout,
@@ -231,7 +231,7 @@ class InstallLayoutTests(unittest.TestCase):
 
         request = request_for(self._archive(V4), version=(6, 26, 3))
         with self.assertRaises(install.InstallError):
-            with mock.patch("sparehash.xmrig_layout.os.rename", side_effect=failing_rename):
+            with mock.patch("surplushash.xmrig_layout.os.rename", side_effect=failing_rename):
                 _ = self._update(request, self._context(FakeGate()))
         self.assertEqual(self.layout.manifest.read_bytes(), before)
         self.assertEqual(str((self.layout.managed / "current").readlink()), V3)

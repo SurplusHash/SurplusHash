@@ -10,10 +10,10 @@ from pathlib import Path
 from typing import final
 from unittest import mock
 
-from sparehash import lifecycle
-from sparehash.controller import Controller
-from sparehash.controller_io import Ports
-from sparehash.state import BlockerState
+from surplushash import lifecycle
+from surplushash.controller import Controller
+from surplushash.controller_io import Ports
+from surplushash.state import BlockerState
 
 from tests.controller_fixtures import FakePorts
 
@@ -37,7 +37,7 @@ class RetiredRecoveryTests(unittest.TestCase):
         lifecycle.retire(self.latch)
         # When
         controller = self._fresh_controller()
-        with mock.patch("sparehash.controller.is_retired", return_value=True):
+        with mock.patch("surplushash.controller.is_retired", return_value=True):
             controller.start()
         # Then
         self.assertTrue(controller.stopping)
@@ -49,7 +49,7 @@ class RetiredRecoveryTests(unittest.TestCase):
         # Given
         # When
         controller = self._fresh_controller()
-        with mock.patch("sparehash.controller.is_retired", return_value=False):
+        with mock.patch("surplushash.controller.is_retired", return_value=False):
             controller.start()
         # Then
         self.assertFalse(controller.stopping)
@@ -63,7 +63,7 @@ class RetiredRecoveryTests(unittest.TestCase):
         # Then
         self.assertFalse(lifecycle.is_retired(self.latch))
         controller = self._fresh_controller()
-        with mock.patch("sparehash.controller.is_retired", return_value=False):
+        with mock.patch("surplushash.controller.is_retired", return_value=False):
             controller.start()
         self.assertFalse(controller.stopping)
 

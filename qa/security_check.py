@@ -20,7 +20,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from sparehash import config, ipc, xmrig_detect, xmrig_verify as verify
+from surplushash import config, ipc, xmrig_detect, xmrig_verify as verify
 
 
 class CheckFailure(Exception):
@@ -120,7 +120,7 @@ def check_socket_access() -> None:
     """A real kernel EACCES is required; missing CLI/socket is not denial evidence."""
     nobody = pwd.getpwnam("nobody")
     require(nobody.pw_uid != 0, "nobody must be unprivileged")
-    command(("sparehash", "status", "--json"))
+    command(("surplushash", "status", "--json"))
     before = manual_blocker()
     require(before is None, "running-miner control requires manual blocker clear")
     probe = '''import errno,os,socket,sys
@@ -128,7 +128,7 @@ assert os.geteuid() == int(sys.argv[1]) != 0
 with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
     connection.settimeout(2)
     try:
-        connection.connect('/run/sparehash/ipc/control.sock')
+        connection.connect('/run/surplushash/ipc/control.sock')
         connection.sendall(b'{"cmd":"pause"}\\n')
     except OSError as error:
         sys.exit(0 if error.errno == errno.EACCES else 2)
@@ -142,7 +142,7 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
 
 def check_release() -> None:
     """Real positive verification followed by archive and signed-metadata corruption."""
-    with tempfile.TemporaryDirectory(prefix="sparehash-security-") as directory:
+    with tempfile.TemporaryDirectory(prefix="surplushash-security-") as directory:
         root = Path(directory)
         home = root / "keys"
         home.mkdir(mode=0o700)
@@ -194,22 +194,22 @@ def check_release() -> None:
 def main() -> int:
     try:
         require(os.getuid() == 0 and os.geteuid() == 0, "security QA requires real/effective root")
-        require("SPAREHASH_RUN_DIR" not in os.environ, "QA socket override is forbidden")
-        spare_gid = grp.getgrnam("sparehash").gr_gid
+        require("SURPLUSHASH_RUN_DIR" not in os.environ, "QA socket override is forbidden")
+        spare_gid = grp.getgrnam("surplushash").gr_gid
         miner = pwd.getpwnam("xmrig")
         for name, mode, gid in (("config.toml", 0o644, spare_gid), ("xmrig.json", 0o640, spare_gid),
                                 ("xmrig.runtime.json", 0o640, grp.getgrnam("xmrig").gr_gid)):
-            check_permissions(Path("/etc/sparehash") / name, (mode, 0, gid), stat.S_IFREG)
-        check_permissions(Path("/run/sparehash/ipc/control.sock"), (0o660, 0, spare_gid), stat.S_IFSOCK)
-        check_permissions(Path("/run/sparehash/ipc"), (0o750, 0, spare_gid), stat.S_IFDIR)
-        check_permissions(Path("/run/sparehash"), (0o711, 0, 0), stat.S_IFDIR)
+            check_permissions(Path("/etc/surplushash") / name, (mode, 0, gid), stat.S_IFREG)
+        check_permissions(Path("/run/surplushash/ipc/control.sock"), (0o660, 0, spare_gid), stat.S_IFSOCK)
+        check_permissions(Path("/run/surplushash/ipc"), (0o750, 0, spare_gid), stat.S_IFDIR)
+        check_permissions(Path("/run/surplushash"), (0o711, 0, 0), stat.S_IFDIR)
         cfg = config.load()
-        for tree in (Path("/opt/sparehash"), Path("/opt/xmrig")):
+        for tree in (Path("/opt/surplushash"), Path("/opt/xmrig")):
             check_tree(tree)
         binary = Path(cfg.xmrig.binary)
         check_tree(binary.parent)
-        pid = int(command(("systemctl", "show", "sparehash-xmrig.service", "--property=MainPID", "--value")))
-        require(command(("systemctl", "is-active", "sparehash-xmrig.service")) == "active", "miner inactive")
+        pid = int(command(("systemctl", "show", "surplushash-xmrig.service", "--property=MainPID", "--value")))
+        require(command(("systemctl", "is-active", "surplushash-xmrig.service")) == "active", "miner inactive")
         check_miner(pid, miner.pw_uid, binary)
         check_api(command(("ss", "-H", "-tlnp")), cfg.api.port, pid)
         print("PASS: exact permissions, protected trees, live xmrig MainPID and loopback API")

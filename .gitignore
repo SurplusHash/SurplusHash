@@ -32,7 +32,7 @@ ENV/
 .DS_Store
 
 # Build / distribution
-sparehash/runtime-deps.zip
+surplushash/runtime-deps.zip
 build/
 dist/
 *.egg-info/
@@ -41,9 +41,9 @@ dist/
 # Logs and local runtime artifacts
 *.log
 qa/evidence/
-sparehash-*.log
+surplushash-*.log
 
 # Local test / download artifacts
 xmrig-*.tar.gz
 SHA256SUMS*
-.sparehash-*
+.surplushash-*

@@ -15,13 +15,13 @@ for path in / /run; do
     mode=$(stat -c %a "$path")
     [ "$((0$mode & 022))" = 0 ] || exit 1
 done
-if [ ! -e /run/sparehash ] && [ ! -L /run/sparehash ]; then
-    mkdir -m 0711 /run/sparehash
+if [ ! -e /run/surplushash ] && [ ! -L /run/surplushash ]; then
+    mkdir -m 0711 /run/surplushash
 fi
-[ -d /run/sparehash ] && [ ! -L /run/sparehash ] && [ "$(stat -c %u /run/sparehash)" = 0 ] || exit 1
-mode=$(stat -c %a /run/sparehash)
+[ -d /run/surplushash ] && [ ! -L /run/surplushash ] && [ "$(stat -c %u /run/surplushash)" = 0 ] || exit 1
+mode=$(stat -c %a /run/surplushash)
 [ "$((0$mode & 022))" = 0 ] || exit 1
-base=/run/sparehash/recovery
+base=/run/surplushash/recovery
 if [ ! -e "$base" ] && [ ! -L "$base" ]; then mkdir -m 0700 "$base"; fi
 [ -d "$base" ] && [ ! -L "$base" ] && [ "$(stat -c %u:%g:%a "$base")" = 0:0:700 ] || exit 1
 stage=$base/$commit

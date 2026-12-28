@@ -20,17 +20,17 @@ from vm_acceptance import guard
 
 class RecoveryAcceptance(Smoke):
     def exercise(self, commit: str, digest: str) -> None:
-        from sparehash import config
-        from sparehash.deployment import Tree, checked
-        from sparehash.hugepages import LeaseManager, Roots
-        from sparehash.install_ledger import Ledger
-        from sparehash.install_manifest import locked_store
-        from sparehash.runtime_jobs import empty
-        from sparehash.xmrig_ledger import Artifact
-        from sparehash.xmrig_manifest import VersionRecord
+        from surplushash import config
+        from surplushash.deployment import Tree, checked
+        from surplushash.hugepages import LeaseManager, Roots
+        from surplushash.install_ledger import Ledger
+        from surplushash.install_manifest import locked_store
+        from surplushash.runtime_jobs import empty
+        from surplushash.xmrig_ledger import Artifact
+        from surplushash.xmrig_manifest import VersionRecord
 
         old = Path("/var/tmp/original-source")
-        assert not Path("/usr/local/bin/sparehash").exists()
+        assert not Path("/usr/local/bin/surplushash").exists()
         synthetic = Path("/usr/local/bin/xmrig")
         synthetic.write_bytes((SOURCE / "qa/fixtures/synthetic_xmrig.py").read_bytes())
         synthetic.chmod(0o755)
@@ -38,76 +38,76 @@ class RecoveryAcceptance(Smoke):
         config.save(config.Config(wallet="4" + "1" * 94, pool=config.Pool(host="127.0.0.1")), answers)
         self.run(["/bin/sh", str(old / "install.sh"), "--answers", str(answers), "--yes", "--use-existing", "--no-start", "--no-enable"])
         self.services_owned = True
-        assert self.prop("sparehash.service", "ActiveState") == "inactive" and empty()
+        assert self.prop("surplushash.service", "ActiveState") == "inactive" and empty()
         # Offline managed version fixture: no upstream download or actual hashing.
         managed = Path("/opt/xmrig")
         (managed / "xmrig-6.26.0").mkdir(parents=True, mode=0o755)
         shutil.copyfile(synthetic, managed / "xmrig-6.26.0/xmrig")
         (managed / "xmrig-6.26.0/xmrig").chmod(0o755)
         (managed / "current").symlink_to("xmrig-6.26.0")
-        (managed / ".sparehash-managed").write_bytes(b"/opt/xmrig")
-        (managed / ".sparehash-managed").chmod(0o640)
+        (managed / ".surplushash-managed").write_bytes(b"/opt/xmrig")
+        (managed / ".surplushash-managed").chmod(0o640)
         with locked_store() as store:
             prior = store.read()
             assert prior is not None
             store.write(replace(prior.manifest, versions=(VersionRecord("xmrig-6.26.0", "2026-10-07T00:00:00Z", "github:xmrig/xmrig:v6.26.0"),)))
-        manifest_path = Path("/var/lib/sparehash/install-manifest.json")
+        manifest_path = Path("/var/lib/surplushash/install-manifest.json")
         initial_size = manifest_path.stat().st_size
         ledger = Ledger(Tree())
         recorded = 0
         while manifest_path.stat().st_size < 81416:
             def disabled() -> tuple[Artifact, ...]:
-                checked(("/usr/bin/systemctl", "disable", "sparehash.service"))
-                return (ledger.tree.receipt("/etc/systemd/system/sparehash.service", False),)
-            ledger.perform(("/etc/systemd/system/sparehash.service", "disable-controller"), disabled)
+                checked(("/usr/bin/systemctl", "disable", "surplushash.service"))
+                return (ledger.tree.receipt("/etc/systemd/system/surplushash.service", False),)
+            ledger.perform(("/etc/systemd/system/surplushash.service", "disable-controller"), disabled)
             recorded += 1
         ledger.ready()
         size = manifest_path.stat().st_size
         assert 65536 < size < 262144
         self.check("original_install_large_canonical_manifest", {"bytes": size, "initial_bytes": initial_size,
                    "recorded_disable_operations": recorded, "original_commit": "f348ed165358668d8101cd121cf07ee2f001295f"})
-        ipc, miner = Path("/run/sparehash"), Path("/run/sparehash-miner")
-        for directory, group in ((ipc, "sparehash"), (miner, "xmrig")):
+        ipc, miner = Path("/run/surplushash"), Path("/run/surplushash-miner")
+        for directory, group in ((ipc, "surplushash"), (miner, "xmrig")):
             directory.mkdir(mode=0o750)
             directory.chmod(0o750)
             os.chown(directory, 0, grp.getgrnam(group).gr_gid)
         # Use the original operation publisher, not the corrected runtime layout.
-        script = ("import sys;sys.path.insert(0,'/opt/sparehash/src');"
-                  "from sparehash import config,runtime_spec;runtime_spec.publish(config.load(),1,'mine')")
+        script = ("import sys;sys.path.insert(0,'/opt/surplushash/src');"
+                  "from surplushash import config,runtime_spec;runtime_spec.publish(config.load(),1,'mine')")
         self.run(["/usr/bin/python3", "-I", "-B", "-c", script])
         with socket.socket(socket.AF_UNIX) as listener:
             listener.bind(str(ipc / "control.sock"))
-        os.chown(ipc / "control.sock", 0, grp.getgrnam("sparehash").gr_gid)
+        os.chown(ipc / "control.sock", 0, grp.getgrnam("surplushash").gr_gid)
         (ipc / "control.sock").chmod(0o660)
-        benchmark = Path("/root/sparehash-contention-results/session-fixture/report.txt")
+        benchmark = Path("/root/surplushash-contention-results/session-fixture/report.txt")
         benchmark.parent.mkdir(parents=True)
         benchmark.write_text("owner benchmark sentinel\n")
-        foreign = [ipc / "foreign", miner / "foreign", Path("/etc/sparehash/recovery-foreign"), Path("/var/lib/sparehash/recovery-foreign"), benchmark]
+        foreign = [ipc / "foreign", miner / "foreign", Path("/etc/surplushash/recovery-foreign"), Path("/var/lib/surplushash/recovery-foreign"), benchmark]
         for path in foreign[:-1]:
             path.write_text("foreign recovery sentinel\n")
             path.chmod(0o600)
-        preserved = [*foreign, *(Path("/etc/sparehash") / name for name in ("config.toml", "xmrig.json", "xmrig.runtime.json"))]
+        preserved = [*foreign, *(Path("/etc/surplushash") / name for name in ("config.toml", "xmrig.json", "xmrig.runtime.json"))]
         before = {str(path): hashlib.sha256(path.read_bytes()).hexdigest() for path in preserved}
-        error = self.run(["/usr/local/bin/sparehash", "uninstall"], expected=1)
+        error = self.run(["/usr/local/bin/surplushash", "uninstall"], expected=1)
         assert "valid protected marker and manifest are required" in error
-        assert not Path("/opt/sparehash/src/sparehash").exists() and Path("/usr/local/bin/sparehash").exists()
-        journal = Path("/var/lib/sparehash/uninstall-progress.json")
+        assert not Path("/opt/surplushash/src/surplushash").exists() and Path("/usr/local/bin/surplushash").exists()
+        journal = Path("/var/lib/surplushash/uninstall-progress.json")
         progress = json.loads(journal.read_text())
         assert progress["phases"] == ["leaf-receipts"] and len(progress["removed"]) == 58
-        failed = self.run(["/usr/local/bin/sparehash", "__cleanup__"], expected=1)
+        failed = self.run(["/usr/local/bin/surplushash", "__cleanup__"], expected=1)
         assert "ModuleNotFoundError" in failed
         self.check("real_old_uninstall_failure_and_missing_modules", {"removed": 58, "phases": progress["phases"], "launcher_survives": True})
-        stage = Path("/run/sparehash/recovery") / commit
+        stage = Path("/run/surplushash/recovery") / commit
         bootstrap = self.run(["/bin/sh", str(SOURCE / "qa/recovery_bootstrap.sh"), "/var/tmp/recovery-bundle.tar", commit, digest])
         assert "non-purge recovery eligible" in bootstrap
         command = ["/usr/bin/python3", "-I", "-B", str(stage / "stage.py"), commit, digest]
-        protected_state = [journal, manifest_path, Path("/var/lib/sparehash/lifecycle.json"), Path("/usr/local/bin/sparehash")]
+        protected_state = [journal, manifest_path, Path("/var/lib/surplushash/lifecycle.json"), Path("/usr/local/bin/surplushash")]
         snapshot = {str(path): path.read_bytes() for path in protected_state}
         self.run([*command, "preflight"])
         assert all(path.read_bytes() == snapshot[str(path)] for path in protected_state)
         self.check("read_only_installed_state_preflight")
         # Changed shim and malformed journal must fail before any removal.
-        for path, invalid in ((Path("/usr/local/bin/sparehash"), b"# foreign replacement"), (journal, b"{}"), (manifest_path, b"{}")):
+        for path, invalid in ((Path("/usr/local/bin/surplushash"), b"# foreign replacement"), (journal, b"{}"), (manifest_path, b"{}")):
             original = path.read_bytes()
             path.write_bytes(invalid)
             self.run([*command, "preflight"], expected=1)
@@ -162,16 +162,16 @@ class RecoveryAcceptance(Smoke):
         (managed / "foreign").unlink()  # Withdraw only the fixture's deliberate collision.
         self.run([*command, "apply"])
         self.run([*command, "apply"])
-        assert not managed.exists() and not Path("/usr/local/bin/sparehash").exists()
+        assert not managed.exists() and not Path("/usr/local/bin/surplushash").exists()
         assert all(hashlib.sha256(Path(name).read_bytes()).hexdigest() == value for name, value in before.items())
-        assert json.loads(Path("/var/lib/sparehash/lifecycle.json").read_text())["retired"] is True
+        assert json.loads(Path("/var/lib/surplushash/lifecycle.json").read_text())["retired"] is True
         self.check("resumed_and_repeated_nonpurge_recovery_preserves_config_foreign_and_benchmark")
         assert not journal.exists() and (stage / "complete.json").exists()
         replies = "4" + "1" * 94 + "\n127.0.0.1\n" + "\n" * 100
-        self.run(["/usr/bin/python3", "-I", "-B", str(stage / "source/sparehash/__main__.py"), "install",
+        self.run(["/usr/bin/python3", "-I", "-B", str(stage / "source/surplushash/__main__.py"), "install",
                   "--clear-lifecycle-latch", "--use-existing", "--no-start", "--no-enable"], replies=replies)
-        assert self.prop("sparehash.service", "ActiveState") == "inactive" and empty()
-        assert self.run(["systemctl", "is-enabled", "sparehash.service"], expected=1).strip() == "disabled"
+        assert self.prop("surplushash.service", "ActiveState") == "inactive" and empty()
+        assert self.run(["systemctl", "is-enabled", "surplushash.service"], expected=1).strip() == "disabled"
         assert hashlib.sha256(benchmark.read_bytes()).hexdigest() == before[str(benchmark)]
         self.run([*command, "apply"])  # Completed gate cannot operate on the new installation.
         self.check("explicit_reinstall_no_start_no_enable_benchmark_retained")
@@ -199,7 +199,7 @@ def main() -> None:
         (run.evidence / "audit.log").write_text(audit.stdout)
         denied = [line for line in audit.stdout.splitlines() if "avc:" in line.lower() and "denied" in line.lower()]
         run.result["audit_denials"] = denied
-        relevant = [line for line in denied if any(name in line.lower() for name in ("sparehash", "recovery", "python", "operation.json", "control.sock"))]
+        relevant = [line for line in denied if any(name in line.lower() for name in ("surplushash", "recovery", "python", "operation.json", "control.sock"))]
         run.result["relevant_audit_denials"] = relevant
         if relevant or audit.returncode:
             run.result["complete"] = False

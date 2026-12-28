@@ -8,12 +8,12 @@ from unittest.mock import Mock, patch
 
 import pytest
 
-from sparehash.controller import Controller
-from sparehash.controller_io import Action, Completion, Observation, Ports
-from sparehash.ipc import Command, Verb
-from sparehash.lifecycle_lease import LeaseStore
-from sparehash.power import Evidence, PowerMonitor, PowerSample, blocked, read_sysfs
-from sparehash.state import BlockerState
+from surplushash.controller import Controller
+from surplushash.controller_io import Action, Completion, Observation, Ports
+from surplushash.ipc import Command, Verb
+from surplushash.lifecycle_lease import LeaseStore
+from surplushash.power import Evidence, PowerMonitor, PowerSample, blocked, read_sysfs
+from surplushash.state import BlockerState
 from tests.controller_fixtures import ROOT, FakePorts
 from tests.test_power import FakeBackend
 
@@ -235,7 +235,7 @@ def test_scope_recovery_preserves_controller_dwell_and_manual_hold(tmp_path: Pat
         assert owner.pending is not None
         owner.complete(Completion(owner.pending, True, True))
 
-    with patch("sparehash.controller.is_retired", return_value=False):
+    with patch("surplushash.controller.is_retired", return_value=False):
         owner.start()
     assert observe().battery_present is False
     finish()  # Empty STOP proof, then the initial allowed START.

@@ -12,12 +12,12 @@ from pathlib import Path
 from typing import final
 from unittest import mock
 
-from sparehash import config, install, systemd, xmrig_config
-from sparehash.deployment import LOAD_JSON, DeploymentError
-from sparehash.install_manifest import StoreContext, locked_store
-from sparehash.sysdetect import Capabilities
-from sparehash.xmrig_ledger import mapping
-from sparehash.xmrig_manifest import parse_manifest
+from surplushash import config, install, systemd, xmrig_config
+from surplushash.deployment import LOAD_JSON, DeploymentError
+from surplushash.install_manifest import StoreContext, locked_store
+from surplushash.sysdetect import Capabilities
+from surplushash.xmrig_ledger import mapping
+from surplushash.xmrig_manifest import parse_manifest
 from tests.install_fixture import InstallFixture
 from tests.install_fixture import capabilities as capabilities
 from tests.install_runtime import RuntimeTests as RuntimeTests
@@ -29,10 +29,10 @@ class InstallTests(InstallFixture):
     def test_gaming_setup_requires_no_packages_or_home_edits(self) -> None:
         cfg = replace(self.cfg, gaming=config.Gaming(True))
         with mock.patch("builtins.input", side_effect=AssertionError("uncontrolled stdin")), mock.patch(
-            "sparehash.gaming_ini.edit", side_effect=AssertionError("new install must not edit homes")
-        ), mock.patch("sparehash.gaming.User.from_name", side_effect=AssertionError("no scanner accounts required")):
+            "surplushash.gaming_ini.edit", side_effect=AssertionError("new install must not edit homes")
+        ), mock.patch("surplushash.gaming.User.from_name", side_effect=AssertionError("no scanner accounts required")):
             self.execute(cfg, interactive=False)
-        self.assertTrue(config.load(self.tree.path("/etc/sparehash/config.toml")).gaming.enabled)
+        self.assertTrue(config.load(self.tree.path("/etc/surplushash/config.toml")).gaming.enabled)
         self.assertFalse(any(part in {"gamemode", "gamemoded", "usermod", "apt-get", "dnf", "pacman"}
                              for argv in self.calls for part in argv))
 
@@ -68,25 +68,25 @@ class InstallTests(InstallFixture):
         self.assertEqual(manifest.installer.phase, "ready")
         self.assertTrue(all(item.state == "applied" for item in manifest.installer.actions))
         self.assertEqual(len(manifest.installer.identities), 3)
-        self.assertIn(("/usr/bin/systemctl", "enable", "sparehash.service"), self.calls)
-        self.assertFalse(any(argv[1] in {"start", "enable"} and "sparehash-xmrig.service" in argv for argv in self.calls))
+        self.assertIn(("/usr/bin/systemctl", "enable", "surplushash.service"), self.calls)
+        self.assertFalse(any(argv[1] in {"start", "enable"} and "surplushash-xmrig.service" in argv for argv in self.calls))
 
     def test_token_and_config_preserved_when_rerun(self) -> None:
         # Given
         self.execute()
-        token = xmrig_config.read_token(self.tree.path("/etc/sparehash/xmrig.json"))
-        prior = self.tree.path("/etc/sparehash/config.toml").read_bytes()
+        token = xmrig_config.read_token(self.tree.path("/etc/surplushash/xmrig.json"))
+        prior = self.tree.path("/etc/surplushash/config.toml").read_bytes()
         # When
         self.execute()
         # Then
-        self.assertEqual(xmrig_config.read_token(self.tree.path("/etc/sparehash/xmrig.json")), token)
-        self.assertEqual(self.tree.path("/etc/sparehash/config.toml").read_bytes(), prior)
+        self.assertEqual(xmrig_config.read_token(self.tree.path("/etc/surplushash/xmrig.json")), token)
+        self.assertEqual(self.tree.path("/etc/surplushash/config.toml").read_bytes(), prior)
         self.assertNotIn(token, self.tree.trust.manifest_path.read_text())
 
     def test_token_refused_when_established_credential_is_missing(self) -> None:
         # Given
         self.execute()
-        self.tree.path("/etc/sparehash/xmrig.json").unlink()
+        self.tree.path("/etc/surplushash/xmrig.json").unlink()
         # When / Then
         with self.assertRaises(DeploymentError):
             self.execute()
@@ -94,7 +94,7 @@ class InstallTests(InstallFixture):
     def test_token_refused_when_credential_is_garbled(self) -> None:
         # Given
         self.execute()
-        _ = self.tree.path("/etc/sparehash/xmrig.json").write_text("{}")
+        _ = self.tree.path("/etc/surplushash/xmrig.json").write_text("{}")
         # When / Then
         with self.assertRaises(DeploymentError):
             self.execute()
@@ -104,12 +104,12 @@ class InstallTests(InstallFixture):
         # When / Then
         with self.assertRaises(systemd.UnitError):
             self.execute(verify_error=systemd.UnitError("fixture analyzer failure"))
-        self.assertFalse(self.tree.path("/etc/systemd/system/sparehash.service").exists())
+        self.assertFalse(self.tree.path("/etc/systemd/system/surplushash.service").exists())
         self.assertFalse(any(argv[1] == "enable" for argv in self.calls))
 
     def test_shim_suppresses_bytecode_when_executed(self) -> None:
         # Given the exact CLI shim template bootstrap.py publishes
-        from sparehash import bootstrap
+        from surplushash import bootstrap
         install_sh = Path(__file__).resolve().parents[1] / "install.sh"
         text = install_sh.read_text()
         self.assertIn("PYTHONDONTWRITEBYTECODE=1", text)
@@ -119,14 +119,14 @@ class InstallTests(InstallFixture):
         self.assertIn("sys.dont_write_bytecode = True", shim)
         with tempfile.TemporaryDirectory() as temporary_directory:
             temporary_path = Path(temporary_directory)
-            package_directory = temporary_path / "sparehash"
+            package_directory = temporary_path / "surplushash"
             package_directory.mkdir()
-            _ = (package_directory / "__init__.py").write_text("# sparehash package marker\n")
+            _ = (package_directory / "__init__.py").write_text("# surplushash package marker\n")
             _ = (package_directory / "__main__.py").write_text(
                 "import os, sys\n"
                 "from pathlib import Path\n"
                 "def main() -> int:\n"
-                "    Path(os.environ['SPAREHASH_TEST_MARKER']).write_text(\n"
+                "    Path(os.environ['SURPLUSHASH_TEST_MARKER']).write_text(\n"
                 "        f'{sys.dont_write_bytecode}')\n"
                 "    return 0\n"
             )
@@ -142,7 +142,7 @@ class InstallTests(InstallFixture):
                     marker_path.unlink(missing_ok=True)
                     result = subprocess.run(
                         [sys.executable, str(script)], capture_output=True, text=True,
-                        env={**environment, "SPAREHASH_TEST_MARKER": str(marker_path)},
+                        env={**environment, "SURPLUSHASH_TEST_MARKER": str(marker_path)},
                         check=False, timeout=60)
                     # Then the shim runs, reports bytecode suppression, and writes nothing but the marker
                     self.assertEqual(result.returncode, 0, result.stderr)
@@ -160,7 +160,7 @@ class InstallTests(InstallFixture):
 
     def test_foreign_unit_untouched_when_collision_occurs(self) -> None:
         # Given
-        unit = self.tree.path("/etc/systemd/system/sparehash.service")
+        unit = self.tree.path("/etc/systemd/system/surplushash.service")
         _ = unit.write_bytes(b"[Service]\nExecStart=/usr/bin/true\n")
         # When / Then
         with self.assertRaises(systemd.CollisionError):
@@ -172,17 +172,17 @@ class InstallTests(InstallFixture):
         # Given
         account = pwd.struct_passwd(("xmrig", "x", 1001, 1001, "", "/home/xmrig", "/bin/bash"))
         # When / Then
-        with mock.patch("sparehash.install.pwd.getpwnam", return_value=account), self.assertRaises(DeploymentError):
+        with mock.patch("surplushash.install.pwd.getpwnam", return_value=account), self.assertRaises(DeploymentError):
             install.preflight(self.tree, capabilities())
 
     def test_pending_action_retained_when_mutation_is_interrupted(self) -> None:
         # Given
-        from sparehash.install_ledger import Ledger
+        from surplushash.install_ledger import Ledger
         ledger = Ledger(self.tree)
         ledger.initialize()
         # When / Then
         with self.assertRaises(KeyboardInterrupt):
-            ledger.perform(("/etc/sparehash", "create-directory"), lambda: (_ for _ in ()).throw(KeyboardInterrupt))
+            ledger.perform(("/etc/surplushash", "create-directory"), lambda: (_ for _ in ()).throw(KeyboardInterrupt))
         document = mapping(LOAD_JSON(self.tree.trust.manifest_path.read_bytes()))
         installer = mapping(document["installer"])
         self.assertEqual(installer["phase"], "installing")
@@ -195,8 +195,8 @@ class InstallTests(InstallFixture):
         # Given / When
         self.execute()
         # Then
-        document = mapping(LOAD_JSON(self.tree.path("/etc/sparehash/xmrig.json").read_bytes()))
+        document = mapping(LOAD_JSON(self.tree.path("/etc/surplushash/xmrig.json").read_bytes()))
         self.assertEqual(mapping(document["http"])["host"], "127.0.0.1")
         self.assertEqual(mapping(document["randomx"])["wrmsr"], False)
         self.assertEqual(mapping(document["randomx"])["rdmsr"], False)
-        self.assertEqual(self.tree.path("/etc/sparehash/xmrig.runtime.json").read_bytes(), self.tree.path("/etc/sparehash/xmrig.json").read_bytes())
+        self.assertEqual(self.tree.path("/etc/surplushash/xmrig.runtime.json").read_bytes(), self.tree.path("/etc/surplushash/xmrig.json").read_bytes())

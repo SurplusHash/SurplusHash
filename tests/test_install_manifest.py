@@ -10,10 +10,10 @@ from dataclasses import replace
 from typing import final
 from unittest import mock
 
-from sparehash import xmrig_install as install
-from sparehash.install_manifest import StoreContext, StoreError, locked_store
-from sparehash.xmrig_ledger import Action, Installer
-from sparehash.xmrig_manifest import Manifest, ManifestError, format_manifest
+from surplushash import xmrig_install as install
+from surplushash.install_manifest import StoreContext, StoreError, locked_store
+from surplushash.xmrig_ledger import Action, Installer
+from surplushash.xmrig_manifest import Manifest, ManifestError, format_manifest
 from tests.test_xmrig_manifest import installer_fixture, manifest_fixture
 from tests.xmrig_layout_fixtures import DATE, Layout, release_members, request_for, write_tar
 
@@ -100,8 +100,8 @@ class StoreTests(unittest.TestCase):
         # Given
         program = (
             "import os,sys; from pathlib import Path; "
-            "from sparehash.xmrig_paths import PathTrust; "
-            "from sparehash.install_manifest import StoreContext,StoreError,locked_store; "
+            "from surplushash.xmrig_paths import PathTrust; "
+            "from surplushash.install_manifest import StoreContext,StoreError,locked_store; "
             "context=StoreContext(PathTrust(Path(sys.argv[1]),os.getuid()),timeout=0);\n"
             "try:\n with locked_store(context): pass\n"
             "except StoreError as error:\n print(error.stage); sys.exit(7)\n")
@@ -139,7 +139,7 @@ class StoreTests(unittest.TestCase):
             rename(src, dst, src_dir_fd=src_dir_fd, dst_dir_fd=dst_dir_fd)
 
         # When / Then
-        with locked_store(self.context) as store, mock.patch("sparehash.install_manifest.os.rename", side_effect=interrupted):
+        with locked_store(self.context) as store, mock.patch("surplushash.install_manifest.os.rename", side_effect=interrupted):
             with self.assertRaises(KeyboardInterrupt):
                 store.write(manifest_fixture())
         self.assertEqual(self.layout.manifest.read_bytes(), original)
@@ -179,7 +179,7 @@ class BootstrapTests(unittest.TestCase):
             rename(src, dst, src_dir_fd=src_dir_fd, dst_dir_fd=dst_dir_fd)
 
         # When / Then
-        with mock.patch.object(install, "verify_release"), mock.patch("sparehash.xmrig_layout.os.rename", side_effect=interrupted):
+        with mock.patch.object(install, "verify_release"), mock.patch("surplushash.xmrig_layout.os.rename", side_effect=interrupted):
             with self.assertRaises(KeyboardInterrupt):
                 _ = install.install_release(request_for(archive, (6, 26, 1)), install.InstallContext(layout.trust))
         self.assertEqual(layout.manifest.read_bytes(), before)
@@ -190,7 +190,7 @@ class BootstrapTests(unittest.TestCase):
         layout = Layout()
         self.addCleanup(layout.cleanup)
         ledger = Installer(1, "installing", (), (), (),
-                           (Action(1, "b" * 32, DATE, "create-group", "group:sparehash", "pending"),))
+                           (Action(1, "b" * 32, DATE, "create-group", "group:surplushash", "pending"),))
         manifest = Manifest("/opt/xmrig", (), ledger)
         with locked_store(StoreContext(layout.trust, create=True)) as store:
             store.write(manifest)

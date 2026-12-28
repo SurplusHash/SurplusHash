@@ -32,7 +32,7 @@ from qa.atomic_probe_evidence import RefusalError as RefusalError  # noqa: E402
 from qa.atomic_probe_evidence import read_raw, summarize_raw  # noqa: E402
 from qa.atomic_probe_evidence import validate_evidence as validate_evidence  # noqa: E402
 
-SENSITIVE: Final = frozenset(("root", "wheel", "sudo", "adm", "disk", "kmem", "kvm", "netdev", "network", "audio", "video", "input", "render", "sparehash", "xmrig"))
+SENSITIVE: Final = frozenset(("root", "wheel", "sudo", "adm", "disk", "kmem", "kvm", "netdev", "network", "audio", "video", "input", "render", "surplushash", "xmrig"))
 
 
 @dataclass(frozen=True, slots=True)
@@ -123,7 +123,7 @@ def read_manifest(path: Path, reader: Callable[[Path], bytes] = protected_read,
 
 def source_digest(root: Path) -> str:
     """External authority pins this inventory digest, not a self-reported signature."""
-    paths = sorted((*root.glob("sparehash/*.py"), *root.glob("systemd/*.in"),
+    paths = sorted((*root.glob("surplushash/*.py"), *root.glob("systemd/*.in"),
                     *root.glob("qa/atomic_probe*.py"), *root.glob("qa/__init__.py"),
                     root / "qa/qa_atomic_probe.sh"))
     digest = hashlib.sha256()
@@ -134,8 +134,8 @@ def source_digest(root: Path) -> str:
 
 
 def preflight(path: Path, *, retained: bool = False) -> Manifest:
-    if os.environ.get("SPAREHASH_QA_DISPOSABLE_VM") != "YES":
-        raise RefusalError("SPAREHASH_QA_DISPOSABLE_VM=YES required")
+    if os.environ.get("SURPLUSHASH_QA_DISPOSABLE_VM") != "YES":
+        raise RefusalError("SURPLUSHASH_QA_DISPOSABLE_VM=YES required")
     manifest = read_manifest(path)
     if os.environ.get("CANDIDATE_SHA") != manifest.candidate_sha:
         raise RefusalError("CANDIDATE_SHA must match authorized candidate")
@@ -161,7 +161,7 @@ def preflight(path: Path, *, retained: bool = False) -> Manifest:
     executable = protected_read(Path(manifest.executable), 64 * 1024 * 1024)
     if not executable.startswith(b"\x7fELF"):
         raise RefusalError("offline executable must be authenticated ELF")
-    properties = ast.parse(protected_read(root / "sparehash/xmrig_config.py").decode())
+    properties = ast.parse(protected_read(root / "surplushash/xmrig_config.py").decode())
     declared = [ast.literal_eval(node.value) for node in properties.body
                 if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name)
                 and node.target.id == "PROPERTIES" and node.value is not None]
@@ -198,8 +198,8 @@ def preflight(path: Path, *, retained: bool = False) -> Manifest:
     if not retained and os.path.lexists("/var/opt/xmrig"):
         raise RefusalError("foreign planned staging prefix already exists")
     target = os.environ.get("EVIDENCE_DIR", "")
-    if not re.fullmatch(r"/var/tmp/sparehash-task3-[a-zA-Z0-9-]+", target) or (not retained and os.path.lexists(target)):
-        raise RefusalError("new /var/tmp/sparehash-task3-NAME evidence path required")
+    if not re.fullmatch(r"/var/tmp/surplushash-task3-[a-zA-Z0-9-]+", target) or (not retained and os.path.lexists(target)):
+        raise RefusalError("new /var/tmp/surplushash-task3-NAME evidence path required")
     if retained:
         _ = protected_read(Path(target) / "authorization.json")
     print(f"{facts.uid}\n{facts.gid}\n{manifest.executable}\n{manifest.executable_sha256}")

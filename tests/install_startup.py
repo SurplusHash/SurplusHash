@@ -4,8 +4,8 @@ import io
 from contextlib import redirect_stdout
 from unittest import mock
 
-from sparehash import install, ipc
-from sparehash.deployment import DeploymentError
+from surplushash import install, ipc
+from surplushash.deployment import DeploymentError
 from tests.install_fixture import InstallFixture
 
 
@@ -20,7 +20,7 @@ class StartupTests(InstallFixture):
         self.assertTrue(self.enabled)
         self.assertTrue(self.active)
         self.assertEqual([argv[1:] for argv in self.calls if argv[1] in ("daemon-reload", "enable", "start")],
-                         [("daemon-reload",), ("enable", "sparehash.service"), ("start", "sparehash.service")])
+                         [("daemon-reload",), ("enable", "surplushash.service"), ("start", "surplushash.service")])
 
     def test_disabled_boot_when_operator_declines(self) -> None:
         # Given
@@ -30,7 +30,7 @@ class StartupTests(InstallFixture):
         # Then
         self.assertFalse(self.enabled)
         self.assertTrue(self.active)
-        self.assertIn(("/usr/bin/systemctl", "disable", "sparehash.service"), self.calls)
+        self.assertIn(("/usr/bin/systemctl", "disable", "surplushash.service"), self.calls)
 
     def test_inactive_when_operator_declines_start(self) -> None:
         # Given
@@ -84,7 +84,7 @@ class StartupTests(InstallFixture):
                 # When
                 self.execute(interactive=True)
             # Then
-            self.assertFalse(any(argv[1] in ("enable", "start") and argv[2] == "sparehash-xmrig.service"
+            self.assertFalse(any(argv[1] in ("enable", "start") and argv[2] == "surplushash-xmrig.service"
                                  for argv in self.calls))
 
     def test_refuses_when_requested_start_is_inactive(self) -> None:

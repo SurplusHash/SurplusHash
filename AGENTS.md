@@ -1,7 +1,7 @@
 # AGENTS.md
 
 This file is read by development agents and automation before they touch
-the SpareHash repository. It is intentionally short.
+the SurplusHash repository. It is intentionally short.
 
 ## Required reading before running integration tests
 
@@ -20,9 +20,9 @@ tests must be run inside a disposable VM from the lab.
 
 - Do not commit private SSH keys, credentials, personal network
   addresses, production wallets, or other sensitive host details. The
-  SpareHash repository is public.
+  SurplusHash repository is public.
 - Do not commit the VM launcher or any host-internal lab controller
-  into the SpareHash source tree. The launcher lives outside the
+  into the SurplusHash source tree. The launcher lives outside the
   repository, in a gitignored local directory.
 - Do not add a runtime dependency on the lab. The lab is a developer
   convenience, not a runtime dependency.

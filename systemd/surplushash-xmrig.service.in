@@ -1,0 +1,36 @@
+# Managed by SurplusHash
+[Unit]
+Description=SurplusHash unprivileged XMRig
+BindsTo=surplushash.service
+After=surplushash.service network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=10min
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=xmrig
+Group=xmrig
+# ExecCondition=+/path/to/trusted/surplushash must remain the exact root-executed trusted CLI.
+ExecCondition=+/usr/local/bin/surplushash __authorize_miner__
+ExecStart=/usr/local/bin/surplushash __miner_exec__
+Restart=on-failure
+RestartSec=30s
+Nice=19
+CPUSchedulingPolicy=idle
+IOSchedulingClass=idle
+@WEIGHTS@
+@CREDENTIAL@
+OOMScoreAdjust=500
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+LockPersonality=yes
+Environment=PYTHONDONTWRITEBYTECODE=1
+KillMode=control-group
+TimeoutStopSec=3s
+SendSIGKILL=yes

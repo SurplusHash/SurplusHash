@@ -8,13 +8,13 @@ import sys
 import threading
 from pathlib import Path
 
-if os.geteuid() != 0 or os.environ.get("SPAREHASH_QA_DISPOSABLE_VM") != "YES":
+if os.geteuid() != 0 or os.environ.get("SURPLUSHASH_QA_DISPOSABLE_VM") != "YES":
     raise SystemExit("explicit disposable guest root required")
 if subprocess.run(["systemd-detect-virt", "--vm", "--quiet"]).returncode:
     raise SystemExit("VM required")
 sys.dont_write_bytecode = True
-sys.path.insert(0, "/opt/sparehash/src")
-from sparehash import runtime  # noqa: E402
+sys.path.insert(0, "/opt/surplushash/src")
+from surplushash import runtime  # noqa: E402
 
 original = runtime.Providers.__init__
 
@@ -24,8 +24,8 @@ def initialize(self, *args, **kwargs):
     scan = self.gaming_scan
 
     def injected():
-        if Path("/var/lib/sparehash/qa-block").exists():
-            Path("/var/lib/sparehash/qa-entered").touch()
+        if Path("/var/lib/surplushash/qa-block").exists():
+            Path("/var/lib/surplushash/qa-entered").touch()
             threading.Event().wait()  # Intentionally uninterruptible worker join.
         return scan()
 

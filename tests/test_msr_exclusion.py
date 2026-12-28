@@ -7,13 +7,13 @@ from contextlib import redirect_stderr
 from io import StringIO
 from pathlib import Path
 
-from sparehash.config import Config, ConfigError, Cpu, load
-from sparehash.__main__ import PUBLIC_COMMANDS, main
-from sparehash.paths import UNIT_CONTROLLER, UNIT_MINER
-from sparehash.sysdetect import Capabilities
-from sparehash.systemd import render
-from sparehash.wizard import run_interactive
-from sparehash.xmrig_config import new_token, render_config
+from surplushash.config import Config, ConfigError, Cpu, load
+from surplushash.__main__ import PUBLIC_COMMANDS, main
+from surplushash.paths import UNIT_CONTROLLER, UNIT_MINER
+from surplushash.sysdetect import Capabilities
+from surplushash.systemd import render
+from surplushash.wizard import run_interactive
+from surplushash.xmrig_config import new_token, render_config
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -98,7 +98,7 @@ class MsrExclusionTests(unittest.TestCase):
     def test_installer_and_units_have_no_msr_privilege_path(self) -> None:
         paths = (ROOT / "install.sh", *(ROOT / "systemd").glob("*"))
         forbidden = ("CAP_SYS_RAWIO", "modprobe", "insmod", "setcap", "modules-load",
-                     "sparehash-msr.service", "UNIT_MSR")
+                     "surplushash-msr.service", "UNIT_MSR")
         matches = [f"{path.relative_to(ROOT)}:{term}" for path in paths
                    for term in forbidden if term.lower() in path.read_text(encoding="utf-8").lower()]
         self.assertEqual(matches, [])

@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 from typing import final
 from unittest.mock import patch
 
-from sparehash import hugepages as hp
+from surplushash import hugepages as hp
 
 
 @final
@@ -179,7 +179,7 @@ class HugepageTests(unittest.TestCase):
                 raise OSError("fixture persistence failure")
             rename(source, destination)
         # When
-        with patch("sparehash.hugepages.os.replace", fail_applied), self.assertLogs(hp.LOGGER, "WARNING"):
+        with patch("surplushash.hugepages.os.replace", fail_applied), self.assertLogs(hp.LOGGER, "WARNING"):
             result = self.reserve()
         # Then
         self.assertEqual(result.status, "degraded")

@@ -26,22 +26,22 @@ def unknown_proof_command() -> list[str]:
             "--property=RuntimeMaxSec=15", "--property=NoNewPrivileges=yes",
             "--property=ProtectSystem=strict",
             "--property=TemporaryFileSystem=/run/systemd:ro /run/dbus:ro",
-            "/usr/local/bin/sparehash", "__cleanup__"]
+            "/usr/local/bin/surplushash", "__cleanup__"]
 
 
 class LayoutAcceptance(Smoke):
     pages = Path("/sys/kernel/mm/hugepages/hugepages-2048kB/nr_hugepages")
-    lease = Path("/var/lib/sparehash/hugepages.json")
-    operation = Path("/run/sparehash-miner/private/operation.json")
+    lease = Path("/var/lib/surplushash/hugepages.json")
+    operation = Path("/run/surplushash-miner/private/operation.json")
     benchmark = operation.with_name("benchmark.json")
-    control = Path("/run/sparehash/ipc/control.sock")
+    control = Path("/run/surplushash/ipc/control.sock")
 
     def running(self) -> None:
         self.wait(lambda r: r.get("running") and not self.empty())
         assert int(self.pages.read_text()) == 32 and self.lease.exists() and self.operation.exists()
 
     def snapshot(self, label: str) -> dict:
-        output = self.run(["systemctl", "show", "sparehash.service",
+        output = self.run(["systemctl", "show", "surplushash.service",
                            "--property=ExecStart,ExecStopPost,ExecMainCode,ExecMainStatus,Result,ActiveState,SubState,"
                            "RuntimeDirectory,RuntimeDirectoryMode,RuntimeDirectoryPreserve,User,Group,"
                            "NoNewPrivileges,ProtectSystem,ProtectHome,PrivateTmp,RestrictAddressFamilies,DropInPaths"])
@@ -63,20 +63,20 @@ class LayoutAcceptance(Smoke):
         for parent in (self.control.parent.parent, self.operation.parent.parent):
             info = parent.stat()
             assert (info.st_uid, info.st_gid, info.st_mode & 0o777) == (0, 0, 0o711)
-        for child, group in ((self.control.parent, "sparehash"), (self.operation.parent, "xmrig")):
+        for child, group in ((self.control.parent, "surplushash"), (self.operation.parent, "xmrig")):
             info = child.stat()
             assert (info.st_uid, info.st_gid, info.st_mode & 0o777) == (0, grp.getgrnam(group).gr_gid, 0o750)
         info = self.operation.stat()
         assert (info.st_uid, info.st_gid, info.st_mode & 0o777) == (0, pwd.getpwnam("xmrig").pw_gid, 0o640)
-        assert not Path("/run/sparehash/control.sock").exists()
-        assert not Path("/run/sparehash-miner/operation.json").exists()
+        assert not Path("/run/surplushash/control.sock").exists()
+        assert not Path("/run/surplushash-miner/operation.json").exists()
 
     def cleaned(self, label: str) -> None:
         row = self.snapshot(label)
         assert row["empty"] and row["pages"] == 0
         assert not row["lease"] and not row["operation"] and not row["benchmark"] and not row["socket"]
-        hook = self.prop("sparehash.service", "ExecStopPost")
-        assert "argv[]=/usr/local/bin/sparehash __cleanup__" in hook
+        hook = self.prop("surplushash.service", "ExecStopPost")
+        assert "argv[]=/usr/local/bin/surplushash __cleanup__" in hook
         assert re.search(r"pid=[1-9][0-9]* ; code=exited ; status=0(?: |/|})", hook), hook
         self.foreign_preserved()
         self.check(label, {"pages": 0, "hook": hook, "owned_state_removed": True})
@@ -86,59 +86,59 @@ class LayoutAcceptance(Smoke):
             assert Path(name).read_text() == "foreign runtime-layout fixture\n", name
 
     def exercises(self) -> None:
-        from sparehash import config
+        from surplushash import config
 
-        self.run(["systemctl", "stop", "sparehash.service"])
+        self.run(["systemctl", "stop", "surplushash.service"])
         self.cleaned("initial_normal_stop")
         assert int(self.pages.read_text()) == 0
         config.save(replace(config.load(), hugepages=config.Hugepages(enabled=True, pages=32)))
         self.drop.parent.mkdir()
         self.drop.write_text("[Service]\nRestart=no\n")
         self.run(["systemctl", "daemon-reload"])
-        self.run(["systemctl", "start", "sparehash.service"])
+        self.run(["systemctl", "start", "surplushash.service"])
         self.running()
         self.layout()
         foreign = (self.control.parent.parent / "foreign", self.operation.parent.parent / "foreign",
                    self.control.parent / "foreign", self.operation.parent / "foreign",
-                   Path("/var/lib/sparehash/runtime-layout-foreign"))
+                   Path("/var/lib/surplushash/runtime-layout-foreign"))
         for path in foreign:
             with path.open("x") as stream:
                 stream.write("foreign runtime-layout fixture\n")
             path.chmod(0o600)
         self.result["foreign"] = [str(path) for path in foreign]
         self.snapshot("normal_running")
-        self.run(["systemctl", "restart", "sparehash.service"])
+        self.run(["systemctl", "restart", "surplushash.service"])
         self.running()
         self.layout()
         self.foreign_preserved()
-        self.run(["systemctl", "stop", "sparehash.service"])
+        self.run(["systemctl", "stop", "surplushash.service"])
         self.cleaned("normal_restart_and_stop")
-        self.run(["systemctl", "start", "sparehash.service"])
+        self.run(["systemctl", "start", "surplushash.service"])
         self.running()
 
         lease, operation = self.lease.read_bytes(), self.operation.read_bytes()
-        self.run(["/usr/local/bin/sparehash", "__cleanup__"], expected=1)
+        self.run(["/usr/local/bin/surplushash", "__cleanup__"], expected=1)
         assert self.lease.read_bytes() == lease and self.operation.read_bytes() == operation
         assert int(self.pages.read_text()) == 32 and self.control.exists()
         self.check("nonempty_cgroup_refuses_before_state_mutation")
 
         self.snapshot("before_sigkill_active_lease")
-        self.run(["systemctl", "kill", "--kill-whom=main", "--signal=SIGKILL", "sparehash.service"])
+        self.run(["systemctl", "kill", "--kill-whom=main", "--signal=SIGKILL", "surplushash.service"])
         self.wait_inactive(12)
         self.cleaned("sigkill_original_hook_restores_active_lease")
-        self.run(["systemctl", "reset-failed", "sparehash.service"])
-        self.run(["systemctl", "start", "sparehash.service"])
+        self.run(["systemctl", "reset-failed", "surplushash.service"])
+        self.run(["systemctl", "start", "surplushash.service"])
         self.running()
         self.layout()
         self.check("restart_after_sigkill")
-        self.run(["systemctl", "stop", "sparehash.service"])
+        self.run(["systemctl", "stop", "surplushash.service"])
 
         drop = self.drop.with_name("qa-blocked.conf")
         drop.write_text(blocked_override(SOURCE))
         self.run(["systemctl", "daemon-reload"])
-        block, entered = Path("/var/lib/sparehash/qa-block"), Path("/var/lib/sparehash/qa-entered")
+        block, entered = Path("/var/lib/surplushash/qa-block"), Path("/var/lib/surplushash/qa-entered")
         try:
-            self.run(["systemctl", "start", "sparehash.service"])
+            self.run(["systemctl", "start", "surplushash.service"])
             self.running()
             self.snapshot("before_blocked_worker_active_lease")
             block.touch()
@@ -147,20 +147,20 @@ class LayoutAcceptance(Smoke):
                 time.sleep(.025)
             assert entered.exists() and not self.empty() and int(self.pages.read_text()) == 32
             started = time.monotonic()
-            self.run(["systemctl", "stop", "--no-block", "sparehash.service"])
+            self.run(["systemctl", "stop", "--no-block", "surplushash.service"])
             self.wait_inactive(22)
             elapsed = time.monotonic() - started
-            assert self.prop("sparehash.service", "ExecMainStatus") == "1" and 11 <= elapsed < 22
+            assert self.prop("surplushash.service", "ExecMainStatus") == "1" and 11 <= elapsed < 22
             self.cleaned("blocked_worker_hook_restores_active_lease")
             self.check("blocked_worker_bounded_nonzero_exit", elapsed)
         finally:
             block.unlink(missing_ok=True)
             entered.unlink(missing_ok=True)
-            self.run(["systemctl", "stop", "sparehash.service"])
+            self.run(["systemctl", "stop", "surplushash.service"])
             drop.unlink()
             self.run(["systemctl", "daemon-reload"])
-            self.run(["systemctl", "reset-failed", "sparehash.service"])
-        self.run(["systemctl", "start", "sparehash.service"])
+            self.run(["systemctl", "reset-failed", "surplushash.service"])
+        self.run(["systemctl", "start", "surplushash.service"])
         self.running()
         self.foreign_preserved()
         self.unverifiable()
@@ -173,7 +173,7 @@ class LayoutAcceptance(Smoke):
             path.unlink()
             path.parent.rmdir()
             self.result["foreign"].remove(str(path))
-        self.run(["systemctl", "start", "sparehash.service"])
+        self.run(["systemctl", "start", "surplushash.service"])
         self.running()
         self.remove()
         self.foreign_preserved()
@@ -183,9 +183,9 @@ class LayoutAcceptance(Smoke):
 
     def unverifiable(self) -> None:
         lease, operation = self.lease.read_bytes(), self.operation.read_bytes()
-        self.run(["systemctl", "kill", "--kill-whom=main", "--signal=SIGSTOP", "sparehash.service"])
+        self.run(["systemctl", "kill", "--kill-whom=main", "--signal=SIGSTOP", "surplushash.service"])
         try:
-            self.run(["systemctl", "stop", "sparehash-xmrig.service"])
+            self.run(["systemctl", "stop", "surplushash-xmrig.service"])
             assert self.empty()
             proc = subprocess.run(unknown_proof_command(), capture_output=True, text=True, timeout=30)
             (self.evidence / "unknown-proof-command.log").write_text(proc.stdout + proc.stderr)
@@ -199,7 +199,7 @@ class LayoutAcceptance(Smoke):
             assert int(self.pages.read_text()) == 32 and self.control.exists()
             self.check("unverifiable_cgroup_refuses_with_actual_empty_miner")
         finally:
-            self.run(["systemctl", "kill", "--kill-whom=main", "--signal=SIGCONT", "sparehash.service"])
+            self.run(["systemctl", "kill", "--kill-whom=main", "--signal=SIGCONT", "surplushash.service"])
         self.call({"cmd": "pause"})
         self.wait(self.stopped)
         self.call({"cmd": "resume"})
@@ -208,7 +208,7 @@ class LayoutAcceptance(Smoke):
     def wait_inactive(self, seconds: float) -> None:
         deadline = time.monotonic() + seconds
         while time.monotonic() < deadline:
-            if self.prop("sparehash.service", "ActiveState") in ("inactive", "failed"):
+            if self.prop("surplushash.service", "ActiveState") in ("inactive", "failed"):
                 return
             time.sleep(.05)
         raise RuntimeError("controller termination deadline exceeded")
@@ -219,7 +219,7 @@ class LayoutAcceptance(Smoke):
         assert proc.returncode == 0
         (self.evidence / "audit-journal.log").write_text(proc.stdout)
         denied = [line for line in proc.stdout.splitlines() if "avc:" in line.lower() and "denied" in line.lower()
-                  and any(name in line for name in ("sparehash", "operation.json", "benchmark.json", "control.sock"))]
+                  and any(name in line for name in ("surplushash", "operation.json", "benchmark.json", "control.sock"))]
         self.result["relevant_audit_denials"] = denied
         self.save()
         assert not denied, "relevant SELinux denial recorded"
@@ -230,8 +230,8 @@ def main() -> None:
     parser.add_argument("--source-sha256", required=True)
     args = parser.parse_args()
     guard(args.source_sha256)
-    for name in ("/usr/local/bin/sparehash", "/usr/local/bin/xmrig", "/etc/sparehash", "/var/lib/sparehash",
-                 "/run/sparehash", "/run/sparehash-miner"):
+    for name in ("/usr/local/bin/surplushash", "/usr/local/bin/xmrig", "/etc/surplushash", "/var/lib/surplushash",
+                 "/run/surplushash", "/run/surplushash-miner"):
         if os.path.lexists(name):
             parser.error("fresh disposable VM required: " + name)
     run = LayoutAcceptance(Path("/var/tmp/runtime-layout-evidence"), args.source_sha256)

@@ -27,7 +27,7 @@ def states(active=False):
     return {name: {"ActiveState": "active" if active else "inactive", "SubState": "running" if active else "dead",
                    "pid": index + 100 if active else 0, "InvocationID": "fixture", "ControlGroup": "/system.slice/" + name,
                    "policy": os.SCHED_IDLE, "nice": 19, "CPUWeight": "", "cgroup": {"cpu.idle": "0", "cpu.weight": "100"}}
-            for index, name in enumerate(("sparehash.service", "sparehash-xmrig.service"))}
+            for index, name in enumerate(("surplushash.service", "surplushash-xmrig.service"))}
 
 
 PARAMS = {"workers": 2, "seconds": 1, "warmup": .5, "repeats": 2, "abort_c": 80}
@@ -218,8 +218,8 @@ def test_read_only_service_query_whitelist(modules, monkeypatch):
 def test_installed_identity_never_reads_configuration(modules, tmp_path):
     _, safety = modules
     repo = tmp_path / "repo"
-    (repo / "sparehash").mkdir(parents=True)
-    (repo / "sparehash/example.py").write_text("# public source")
+    (repo / "surplushash").mkdir(parents=True)
+    (repo / "surplushash/example.py").write_text("# public source")
     # The untrusted installation ancestry must fail before source/config reads.
     result = safety.installed_identity(repo, tmp_path / "installed")
     assert result["available"] is False
@@ -229,12 +229,12 @@ def test_installed_identity_matches_only_public_inventory(modules, monkeypatch, 
     _, safety = modules
     repo, installed = tmp_path / "repo", tmp_path / "installed"
     for root in (repo, installed):
-        (root / "sparehash").mkdir(parents=True)
-        (root / "sparehash/example.py").write_bytes(b"# public source\n")
-        (root / "sparehash/example.py").chmod(0o644)
+        (root / "surplushash").mkdir(parents=True)
+        (root / "surplushash/example.py").write_bytes(b"# public source\n")
+        (root / "surplushash/example.py").chmod(0o644)
     (installed / "secret-config.toml").write_text("must not be read")
     original = Path.lstat
-    ancestors = {installed, *installed.parents, installed / "sparehash"}
+    ancestors = {installed, *installed.parents, installed / "surplushash"}
     def trusted_metadata(path, *args, **kwargs):
         info = original(path, *args, **kwargs)
         if path in ancestors:
@@ -243,7 +243,7 @@ def test_installed_identity_matches_only_public_inventory(modules, monkeypatch, 
     monkeypatch.setattr(Path, "lstat", trusted_metadata)
     blob = io.BytesIO()
     with tarfile.open(fileobj=blob, mode="w") as archive:
-        member = tarfile.TarInfo("sparehash/example.py")
+        member = tarfile.TarInfo("surplushash/example.py")
         payload = b"# public source\n"
         member.size = len(payload)
         archive.addfile(member, io.BytesIO(payload))
@@ -253,7 +253,7 @@ def test_installed_identity_matches_only_public_inventory(modules, monkeypatch, 
     result = safety.installed_identity(repo, installed, expected_uid=os.getuid())
     assert result["available"] and result["file_count"] == 1
     assert result["matching_source_commits"] == ["a" * 40]
-    (installed / "sparehash/example.py").write_text("# changed")
+    (installed / "surplushash/example.py").write_text("# changed")
     assert safety.installed_identity(repo, installed, expected_uid=os.getuid())["matching_source_commits"] == []
 
 

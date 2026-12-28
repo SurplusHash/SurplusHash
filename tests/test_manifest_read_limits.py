@@ -10,13 +10,13 @@ from unittest.mock import patch
 
 import pytest
 
-from sparehash import xmrig_paths, xmrig_remove
-from sparehash.cli_uninstall import RemovalJournal
-from sparehash.deployment import Tree
-from sparehash.install_manifest import StoreContext, locked_store
-from sparehash.xmrig_layout import CollisionError
-from sparehash.xmrig_manifest import MAX_METADATA_BYTES_V2, format_manifest, parse_manifest
-from sparehash.xmrig_remove import remove_owned_versions
+from surplushash import xmrig_paths, xmrig_remove
+from surplushash.cli_uninstall import RemovalJournal
+from surplushash.deployment import Tree
+from surplushash.install_manifest import StoreContext, locked_store
+from surplushash.xmrig_layout import CollisionError
+from surplushash.xmrig_manifest import MAX_METADATA_BYTES_V2, format_manifest, parse_manifest
+from surplushash.xmrig_remove import remove_owned_versions
 from tests.test_manifest_v2 import _manifest
 from tests.xmrig_layout_fixtures import Layout
 

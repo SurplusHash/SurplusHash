@@ -22,17 +22,17 @@ from unittest import mock
 
 import pytest
 
-from sparehash import cli_uninstall, install, lifecycle
-from sparehash.cli_uninstall import (
+from surplushash import cli_uninstall, install, lifecycle
+from surplushash.cli_uninstall import (
     CONFIG,
     CONTROLLER_UNIT,
     MINER_UNIT,
     PROGRESS_PATH,
     SHIM,
 )
-from sparehash.deployment import Tree
-from sparehash.install_ledger import Ledger
-from sparehash.xmrig_ledger import PACKAGE_DIR, GroupIdentity, UserIdentity
+from surplushash.deployment import Tree
+from surplushash.install_ledger import Ledger
+from surplushash.xmrig_ledger import PACKAGE_DIR, GroupIdentity, UserIdentity
 
 UID = 996
 GID = 12345
@@ -41,9 +41,9 @@ CONFIG_TOML = CONFIG[0]
 REQUEST = "b" * 32
 
 _SKELETON = (
-    "opt", "opt/sparehash", "opt/sparehash/src", "opt/sparehash/src/sparehash",
-    "usr", "usr/local", "usr/local/bin", "etc", "etc/sparehash", "etc/systemd",
-    "etc/systemd/system", "var", "var/lib", "var/lib/sparehash",
+    "opt", "opt/surplushash", "opt/surplushash/src", "opt/surplushash/src/surplushash",
+    "usr", "usr/local", "usr/local/bin", "etc", "etc/surplushash", "etc/systemd",
+    "etc/systemd/system", "var", "var/lib", "var/lib/surplushash",
 )
 
 
@@ -57,7 +57,7 @@ def _matching_user(name: str) -> tuple[int, int] | None:
 
 
 def _matching_group(name: str) -> int | None:
-    return GID if name == "sparehash" else None
+    return GID if name == "surplushash" else None
 
 
 def _empty_legacy_latch() -> None:
@@ -115,18 +115,18 @@ def _build(tree: Tree) -> None:
     tree.path(SHIM).chmod(0o755)
     ledger = Ledger(tree)
     ledger.initialize()
-    install.bootstrap(ledger, ("/opt/sparehash", "/opt/sparehash/src", PACKAGE_DIR, PACKAGE_LEAF))
+    install.bootstrap(ledger, ("/opt/surplushash", "/opt/surplushash/src", PACKAGE_DIR, PACKAGE_LEAF))
     receipts = (tree.receipt(SHIM, True),
                 tree.receipt(CONTROLLER_UNIT, True),
                 tree.receipt(MINER_UNIT, True),
                 *(tree.receipt(path, True) for path in CONFIG),
                 UserIdentity("user", "xmrig", UID, UID, True),
-                GroupIdentity("group", "sparehash", GID, True))
+                GroupIdentity("group", "surplushash", GID, True))
     ledger.applied(0, receipts)
 
 
 def _latch(tree: Tree) -> Path:
-    return tree.path("/var/lib/sparehash/lifecycle.json")
+    return tree.path("/var/lib/surplushash/lifecycle.json")
 
 
 def _run(harness: Harness, *, purge: bool = True) -> int:

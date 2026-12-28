@@ -18,8 +18,8 @@ from unittest import mock
 
 import pytest
 
-from sparehash import install, lifecycle
-from sparehash.lifecycle_lease import ActiveLease, LeaseStore
+from surplushash import install, lifecycle
+from surplushash.lifecycle_lease import ActiveLease, LeaseStore
 
 OP = "op-1234"
 OTHER = "op-9999"
@@ -30,10 +30,10 @@ UPDATE = ActiveLease("b" * 32, OP, "update")
 def _run_install(latch: Path, *flags: str) -> tuple[int, str]:
     """Run install.main on the fixture latch, stopping at the first capability probe."""
     captured = io.StringIO()
-    with (mock.patch("sparehash.lifecycle.LIFECYCLE_PATH", latch),
-          mock.patch("sparehash.install.Tree.read", return_value=None),
-          mock.patch("sparehash.install.platform.machine", return_value="x86_64"),
-          mock.patch("sparehash.install.Capabilities.detect", side_effect=OSError("injected stop")),
+    with (mock.patch("surplushash.lifecycle.LIFECYCLE_PATH", latch),
+          mock.patch("surplushash.install.Tree.read", return_value=None),
+          mock.patch("surplushash.install.platform.machine", return_value="x86_64"),
+          mock.patch("surplushash.install.Capabilities.detect", side_effect=OSError("injected stop")),
           redirect_stderr(captured)):
         code = install.main([*flags], geteuid=lambda: 0)
     return code, captured.getvalue()
@@ -77,7 +77,7 @@ def test_retired_guidance_names_the_exact_recovery_command() -> None:
         # Then it refuses and prints the exact recovery command
         assert code == 2, errors
         assert f"--clear-lifecycle-latch --operation-id {OP}" in errors
-        assert "remove /var/lib/sparehash/lifecycle.json" not in errors
+        assert "remove /var/lib/surplushash/lifecycle.json" not in errors
         assert "Do not delete" in errors
 
 

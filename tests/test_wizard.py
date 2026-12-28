@@ -9,10 +9,10 @@ from dataclasses import replace
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from sparehash.config import Config, Cpu, Gaming, Hugepages, Pool, Thermal, validate
-from sparehash.sysdetect import Capabilities
-from sparehash.thermal import SensorPath
-from sparehash.wizard import WizardError, _Prompts, load_answers, run_interactive
+from surplushash.config import Config, Cpu, Gaming, Hugepages, Pool, Thermal, validate
+from surplushash.sysdetect import Capabilities
+from surplushash.thermal import SensorPath
+from surplushash.wizard import WizardError, _Prompts, load_answers, run_interactive
 
 WALLET = "4" + "A" * 94
 ACCOUNT = pwd.getpwuid(0).pw_name
@@ -119,7 +119,7 @@ class WizardTests(unittest.TestCase):
         self.assertEqual(result.hugepages, Hugepages())
 
     def test_no_default_account_when_candidate_is_invalid(self) -> None:
-        for candidate in ("missing/account", "sparehash_nonexistent_93eac"):
+        for candidate in ("missing/account", "surplushash_nonexistent_93eac"):
             with self.subTest(candidate=candidate):
                 # Given
                 replies = [WALLET, "pool.example", "", "", "rig", "", "", "n", "y", ACCOUNT, "n"]

@@ -23,18 +23,18 @@ from dataclasses import replace
 from pathlib import Path
 
 SOURCE = Path(__file__).resolve().parents[1]
-DEFAULT_EVIDENCE = Path("/var/tmp/sparehash-v020-evidence")
+DEFAULT_EVIDENCE = Path("/var/tmp/surplushash-v020-evidence")
 
 
 def source_sha256(source: Path = SOURCE) -> str:
     """Hash the exact source/units/fixture inventory, not an unchecked Git label."""
-    paths = [*sorted((source / "sparehash").glob("*.py")),
+    paths = [*sorted((source / "surplushash").glob("*.py")),
              *sorted((source / "systemd").glob("*.in"))]
     paths += [source / name for name in (
         "install.sh", "LICENSE", "THIRD_PARTY_NOTICES.md", "pyproject.toml",
         "qa/qa_release_smoke.sh", "qa/release_smoke.py", "qa/fixtures/synthetic_xmrig.py",
     )]
-    if not (source / "sparehash/__main__.py").is_file():
+    if not (source / "surplushash/__main__.py").is_file():
         raise ValueError("missing source package")
     manifest = {str(p.relative_to(source)): hashlib.sha256(p.read_bytes()).hexdigest() for p in paths}
     return hashlib.sha256(json.dumps(manifest, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
@@ -44,13 +44,13 @@ class Smoke:
     def __init__(self, evidence: Path, digest: str) -> None:
         evidence.mkdir(mode=0o700)  # Refuse existing evidence, never overwrite it.
         self.evidence = evidence
-        self.result: dict = {"source_sha256": digest, "fixture": "SpareHash-owned synthetic non-hashing miner",
+        self.result: dict = {"source_sha256": digest, "fixture": "SurplusHash-owned synthetic non-hashing miner",
                              "detector_attribution": "Lutris; THIRD_PARTY_NOTICES.md",
                              "checks": {}, "complete": False}
         self.children: list[subprocess.Popen] = []
         self.sequence = 0
         self.services_owned = False
-        self.drop = Path("/run/systemd/system/sparehash.service.d/s4-smoke.conf")
+        self.drop = Path("/run/systemd/system/surplushash.service.d/s4-smoke.conf")
 
     def save(self) -> None:
         (self.evidence / "summary.json").write_text(json.dumps(self.result, indent=2) + "\n")
@@ -72,7 +72,7 @@ class Smoke:
 
     @staticmethod
     def call(command: dict) -> dict:
-        from sparehash.ipc import call
+        from surplushash.ipc import call
 
         result = call(command, timeout=1)
         if result.get("ok") is not True:
@@ -81,12 +81,12 @@ class Smoke:
 
     @staticmethod
     def empty() -> bool:
-        from sparehash.runtime_jobs import empty
+        from surplushash.runtime_jobs import empty
 
         return empty()
 
     def wait(self, predicate, seconds: float = 30) -> dict:
-        from sparehash.ipc import IPCError
+        from surplushash.ipc import IPCError
 
         deadline = time.monotonic() + seconds
         while time.monotonic() < deadline:
@@ -107,27 +107,27 @@ class Smoke:
         return subprocess.check_output(["systemctl", "show", unit, f"--property={name}", "--value"], text=True).strip()
 
     def verify_payload(self) -> None:
-        for directory, pattern in (("sparehash", "*.py"), ("systemd", "*.in")):
+        for directory, pattern in (("surplushash", "*.py"), ("systemd", "*.in")):
             expected = {p.name: p.read_bytes() for p in (SOURCE / directory).glob(pattern)}
-            actual = {p.name: p.read_bytes() for p in (Path("/opt/sparehash/src") / directory).glob(pattern)}
+            actual = {p.name: p.read_bytes() for p in (Path("/opt/surplushash/src") / directory).glob(pattern)}
             assert expected and actual == expected, "installed source differs"
-        assert not Path("/opt/sparehash-probe").exists()
-        assert not list(Path("/opt").glob(".sparehash-probe-*"))
-        assert not list(Path("/opt/sparehash").glob(".staging-*"))
+        assert not Path("/opt/surplushash-probe").exists()
+        assert not list(Path("/opt").glob(".surplushash-probe-*"))
+        assert not list(Path("/opt/surplushash").glob(".staging-*"))
 
     def sentinels(self) -> None:
         for name, digest in self.result["sentinels"].items():
             assert hashlib.sha256(Path(name).read_bytes()).hexdigest() == digest, name
 
     def prepare(self) -> None:
-        from sparehash import config
+        from surplushash import config
 
         binary = Path("/usr/local/bin/xmrig")
         with binary.open("xb") as stream:
             stream.write((SOURCE / "qa/fixtures/synthetic_xmrig.py").read_bytes())
         binary.chmod(0o755)
-        Path("/etc/sparehash").mkdir(mode=0o755)
-        sentinels = (Path("/opt/smoke-foreign-sentinel"), Path("/etc/sparehash/smoke-foreign-sentinel"))
+        Path("/etc/surplushash").mkdir(mode=0o755)
+        sentinels = (Path("/opt/smoke-foreign-sentinel"), Path("/etc/surplushash/smoke-foreign-sentinel"))
         for path in sentinels:
             with path.open("x") as stream:
                 stream.write("foreign sentinel; not a product-owned artifact\n")
@@ -142,15 +142,15 @@ class Smoke:
         assert row["gaming_detection"]["state"] == "not_detected"
         self.verify_payload()
         self.check("install_payload_receipts_and_default_best_effort_scan")
-        pid = int(self.prop("sparehash-xmrig.service", "MainPID"))
+        pid = int(self.prop("surplushash-xmrig.service", "MainPID"))
         assert Path(f"/proc/{pid}").stat().st_uid == pwd.getpwnam("xmrig").pw_uid > 0
         assert os.sched_getscheduler(pid) == os.SCHED_IDLE and os.getpriority(os.PRIO_PROCESS, pid) == 19
         self.check("unprivileged_idle_priority")
 
     def operate(self) -> None:
-        from sparehash import config
+        from surplushash import config
 
-        self.run(["systemctl", "stop", "sparehash.service"])
+        self.run(["systemctl", "stop", "surplushash.service"])
         assert self.empty()
         battery = self.evidence / "power/BAT0"
         ac = self.evidence / "power/AC"
@@ -170,9 +170,9 @@ class Smoke:
         self.drop.parent.mkdir()
         self.drop.write_text("[Service]\n" + "".join(f"BindReadOnlyPaths={src}:{dst}\n" for src, dst in (
             (battery.parent, "/sys/class/power_supply"), (sensor.parent, "/sys/class/hwmon"),
-            (overlay, "/etc/sparehash/config.toml"))))
+            (overlay, "/etc/surplushash/config.toml"))))
         self.run(["systemctl", "daemon-reload"])
-        self.run(["systemctl", "start", "sparehash.service"])
+        self.run(["systemctl", "start", "surplushash.service"])
         self.wait(lambda r: r.get("running"))
         (battery / "status").write_text("Discharging\n")
         (ac / "online").write_text("0\n")
@@ -220,7 +220,7 @@ class Smoke:
         self.wait(lambda r: r.get("running"))
         self.check("independent_lifecycle_hold")
         started = time.monotonic()
-        self.run(["systemctl", "kill", "--kill-whom=main", "--signal=SIGKILL", "sparehash.service"])
+        self.run(["systemctl", "kill", "--kill-whom=main", "--signal=SIGKILL", "surplushash.service"])
         deadline = time.monotonic() + 5
         while time.monotonic() < deadline and not self.empty():
             time.sleep(0.1)
@@ -228,7 +228,7 @@ class Smoke:
         self.check("controller_loss_to_empty_seconds", time.monotonic() - started)
         self.wait(lambda r: r.get("running"), 25)
         self.remove_overlay()
-        self.run(["systemctl", "start", "sparehash.service"])
+        self.run(["systemctl", "start", "surplushash.service"])
         self.wait(lambda r: r.get("running"))
 
     def spawn(self, argv: list[str], executable: str | None = None) -> subprocess.Popen:
@@ -239,7 +239,7 @@ class Smoke:
         return child
 
     def remove_overlay(self) -> None:
-        self.run(["systemctl", "stop", "sparehash.service"])
+        self.run(["systemctl", "stop", "surplushash.service"])
         assert self.empty(), "keep fixtures if stop proof fails"
         if self.drop.exists():
             self.drop.unlink()
@@ -249,17 +249,17 @@ class Smoke:
     def remove(self) -> None:
         self.call({"cmd": "pause"})
         self.wait(self.stopped)
-        cfg = Path("/etc/sparehash/config.toml").read_bytes()
-        state = Path("/var/lib/sparehash/state.json").read_bytes()
-        foreign = Path("/opt/sparehash/src/sparehash/smoke-foreign-sentinel")
+        cfg = Path("/etc/surplushash/config.toml").read_bytes()
+        state = Path("/var/lib/surplushash/state.json").read_bytes()
+        foreign = Path("/opt/surplushash/src/surplushash/smoke-foreign-sentinel")
         foreign.write_text("foreign test content\n")
-        text = self.run(["/usr/local/bin/sparehash", "uninstall"], expected=1)
+        text = self.run(["/usr/local/bin/surplushash", "uninstall"], expected=1)
         assert "unrecorded content" in text and foreign.read_text() == "foreign test content\n"
         foreign.unlink()  # Withdraw only this test's sentinel; never bypass receipts.
-        self.run(["/usr/local/bin/sparehash", "uninstall"])
-        assert not Path("/usr/local/bin/sparehash").exists()
-        assert Path("/etc/sparehash/config.toml").read_bytes() == cfg
-        assert Path("/var/lib/sparehash/state.json").read_bytes() == state
+        self.run(["/usr/local/bin/surplushash", "uninstall"])
+        assert not Path("/usr/local/bin/surplushash").exists()
+        assert Path("/etc/surplushash/config.toml").read_bytes() == cfg
+        assert Path("/var/lib/surplushash/state.json").read_bytes() == state
         self.sentinels()
         self.check("foreign_content_refusal_nonpurge_state_and_config_retention")
         replies = "4" + "1" * 94 + "\n127.0.0.1\n" + "\n" * 40
@@ -269,10 +269,10 @@ class Smoke:
         self.call({"cmd": "resume"})
         self.wait(lambda r: r.get("running"))
         self.check("explicit_reinstall_preserves_pause_until_resume")
-        self.run(["/usr/local/bin/sparehash", "uninstall", "--purge"])
-        for name in ("/usr/local/bin/sparehash", "/etc/systemd/system/sparehash.service",
-                     "/etc/systemd/system/sparehash-xmrig.service", "/etc/sparehash/config.toml",
-                     "/etc/sparehash/xmrig.json", "/etc/sparehash/xmrig.runtime.json"):
+        self.run(["/usr/local/bin/surplushash", "uninstall", "--purge"])
+        for name in ("/usr/local/bin/surplushash", "/etc/systemd/system/surplushash.service",
+                     "/etc/systemd/system/surplushash-xmrig.service", "/etc/surplushash/config.toml",
+                     "/etc/surplushash/xmrig.json", "/etc/surplushash/xmrig.runtime.json"):
             assert not Path(name).exists(), name
         assert self.empty()
         self.sentinels()
@@ -283,13 +283,13 @@ class Smoke:
             if child.poll() is None:
                 child.terminate()
             child.wait(timeout=5)
-        if self.services_owned and (self.drop.exists() or Path("/etc/systemd/system/sparehash.service").exists()):
+        if self.services_owned and (self.drop.exists() or Path("/etc/systemd/system/surplushash.service").exists()):
             self.remove_overlay()
         if self.services_owned:
             assert self.empty(), "cleanup lacks empty miner proof"
         for label, argv in (
-            ("controller-journal", ["journalctl", "-b", "-u", "sparehash.service", "--no-pager"]),
-            ("miner-journal", ["journalctl", "-b", "-u", "sparehash-xmrig.service", "--no-pager"]),
+            ("controller-journal", ["journalctl", "-b", "-u", "surplushash.service", "--no-pager"]),
+            ("miner-journal", ["journalctl", "-b", "-u", "surplushash-xmrig.service", "--no-pager"]),
             ("kernel-journal", ["journalctl", "-b", "-k", "--no-pager"]),
         ):
             proc = subprocess.run(argv, capture_output=True, text=True, timeout=30)
@@ -316,8 +316,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if not args.yes:
         parser.error("--yes is required for destructive VM acceptance")
-    if os.environ.get("SPAREHASH_QA_DISPOSABLE_VM") != "YES":
-        parser.error("SPAREHASH_QA_DISPOSABLE_VM=YES is required")
+    if os.environ.get("SURPLUSHASH_QA_DISPOSABLE_VM") != "YES":
+        parser.error("SURPLUSHASH_QA_DISPOSABLE_VM=YES is required")
     if not args.source_sha256 or re.fullmatch(r"[0-9a-f]{64}", args.source_sha256) is None:
         parser.error("--source-sha256 must name the verified 64-character source digest")
     if source_sha256() != args.source_sha256:
@@ -328,9 +328,9 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("root inside a disposable systemd VM is required")
     if any(p.name != "lo" for p in Path("/sys/class/net").iterdir()):
         parser.error("guest networking must be disabled")
-    for name in ("/usr/local/bin/sparehash", "/usr/local/bin/xmrig", "/opt/sparehash", "/opt/xmrig",
-                 "/etc/sparehash", "/var/lib/sparehash", "/etc/systemd/system/sparehash.service",
-                 "/etc/systemd/system/sparehash-xmrig.service", "/run/systemd/system/sparehash.service.d"):
+    for name in ("/usr/local/bin/surplushash", "/usr/local/bin/xmrig", "/opt/surplushash", "/opt/xmrig",
+                 "/etc/surplushash", "/var/lib/surplushash", "/etc/systemd/system/surplushash.service",
+                 "/etc/systemd/system/surplushash-xmrig.service", "/run/systemd/system/surplushash.service.d"):
         if os.path.lexists(name):
             parser.error("fresh VM required; refusing pre-existing " + name)
     # No inherited import roots, helper PATH, socket/config QA overrides or

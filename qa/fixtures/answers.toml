@@ -1,4 +1,4 @@
-# Answers file for non-interactive SpareHash install
+# Answers file for non-interactive SurplusHash install
 # This file is used with: sudo ./install.sh --answers qa/fixtures/answers.toml --yes
 
 version = 1
@@ -9,7 +9,7 @@ donate_level = 1
 host = "127.0.0.1"
 port = 3333
 tls = false
-worker = "sparehash"
+worker = "surplushash"
 
 [cpu]
 mode = "spare"

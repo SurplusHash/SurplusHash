@@ -5,8 +5,8 @@ from unittest.mock import patch
 
 import pytest
 
-from sparehash import config, status
-from sparehash.wizard import WizardError, load_answers
+from surplushash import config, status
+from surplushash.wizard import WizardError, load_answers
 from tests.test_wizard import CAPS, SENSOR, WALLET
 
 
@@ -65,13 +65,13 @@ def test_disconnected_status_does_not_claim_a_successful_scan() -> None:
 
 @pytest.mark.parametrize("enabled", (True, False))
 def test_public_status_separates_disabled_and_best_effort(enabled: bool) -> None:
-    from sparehash.power import Evidence
+    from surplushash.power import Evidence
     from tests.test_status import PowerHelper
 
     raw = {"ok": True, "ready": True, "gaming_detection": {"detector": "steam-reaper", "enabled": enabled}}
-    with patch("sparehash.status.read_sysfs", return_value=(Evidence(False, 0), Evidence(False, 0), None, None)), patch(
-        "sparehash.status.Helpers", PowerHelper,
-    ), patch("sparehash.status.find_sensor", return_value=None), patch("sparehash.status.load", return_value=config.Config()):
+    with patch("surplushash.status.read_sysfs", return_value=(Evidence(False, 0), Evidence(False, 0), None, None)), patch(
+        "surplushash.status.Helpers", PowerHelper,
+    ), patch("surplushash.status.find_sensor", return_value=None), patch("surplushash.status.load", return_value=config.Config()):
         result = status.LiveProvider(controller_reader=lambda: raw, resolver=lambda _: True).snapshot()
     assert result.coverage_tier == ("BEST_EFFORT" if enabled else "DISABLED")
 

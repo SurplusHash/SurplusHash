@@ -15,11 +15,11 @@ from unittest.mock import Mock, patch
 
 import pytest
 
-from sparehash import config, runtime
-from sparehash.controller import Controller
-from sparehash.gaming_scan import ScanResult
-from sparehash.lifecycle_lease import LeaseStore
-from sparehash.power import Evidence
+from surplushash import config, runtime
+from surplushash.controller import Controller
+from surplushash.gaming_scan import ScanResult
+from surplushash.lifecycle_lease import LeaseStore
+from surplushash.power import Evidence
 
 
 def _child(directory: Path, mode: str) -> None:
@@ -95,7 +95,7 @@ def _child(directory: Path, mode: str) -> None:
         stop.wait()
 
     def stop_miner(argv, timeout):
-        assert argv == ("/usr/bin/systemctl", "stop", "sparehash-xmrig.service")
+        assert argv == ("/usr/bin/systemctl", "stop", "surplushash-xmrig.service")
         assert timeout == 5
         record("miner-stop")
         return ""
@@ -112,7 +112,7 @@ def _child(directory: Path, mode: str) -> None:
         patch.object(runtime.thermal, "find_sensor", return_value=None),
         patch.object(runtime.ipc, "serve", side_effect=serve),
         patch.object(runtime.systemd, "notify_ready"),
-        patch("sparehash.controller.is_retired", return_value=False),
+        patch("surplushash.controller.is_retired", return_value=False),
         patch.object(runtime, "checked", side_effect=stop_miner),
         patch.object(runtime, "cleanup", side_effect=lambda: record("cleanup") or 0),
     ):

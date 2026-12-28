@@ -6,10 +6,10 @@ from dataclasses import replace
 from pathlib import Path
 from typing import final
 
-from sparehash.controller import Controller
-from sparehash.controller_io import Action, Completion, Job, Observation, Operation, Ports, SampleId
-from sparehash.ipc import Command, Gid, OrdinaryVerb, Peer, Uid
-from sparehash.state import BlockerState
+from surplushash.controller import Controller
+from surplushash.controller_io import Action, Completion, Job, Observation, Operation, Ports, SampleId
+from surplushash.ipc import Command, Gid, OrdinaryVerb, Peer, Uid
+from surplushash.state import BlockerState
 
 ROOT = Peer(Uid(0), Gid(0))
 

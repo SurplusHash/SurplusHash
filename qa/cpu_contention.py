@@ -20,7 +20,7 @@ def work(seconds: float) -> dict:
     started = time.monotonic()
     cpu = time.process_time()
     count = 0
-    data = b"sparehash foreground benchmark\0" * 32768
+    data = b"surplushash foreground benchmark\0" * 32768
     deadline = started + seconds
     while time.monotonic() < deadline:
         hashlib.sha256(data).digest()
@@ -48,7 +48,7 @@ def temperatures() -> list[dict]:
 
 def service_evidence() -> dict:
     # Only safe service properties; never configuration, command lines or logs.
-    proc = subprocess.run(["systemctl", "show", "sparehash.service", "sparehash-xmrig.service",
+    proc = subprocess.run(["systemctl", "show", "surplushash.service", "surplushash-xmrig.service",
                            "--property=Id,ActiveState,SubState,MainPID"],
                           capture_output=True, text=True, timeout=5)
     scheduling = []

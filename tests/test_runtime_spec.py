@@ -15,10 +15,10 @@ from unittest.mock import patch
 
 import pytest
 
-from sparehash import config, runtime_spec
-from sparehash.deployment import DeploymentError, Tree
-from sparehash.layout import probe
-from sparehash.xmrig_config import (
+from surplushash import config, runtime_spec
+from surplushash.deployment import DeploymentError, Tree
+from surplushash.layout import probe
+from surplushash.xmrig_config import (
     PROPERTIES,
     DryRunRequest,
     DryRunResult,
@@ -36,9 +36,9 @@ class Publication:
 
 @pytest.fixture
 def publication(tmp_path: Path) -> Iterator[Publication]:
-    for directory in ("opt", "usr", "usr/local", "run", "run/sparehash-miner", "run/sparehash-miner/private"):
+    for directory in ("opt", "usr", "usr/local", "run", "run/surplushash-miner", "run/surplushash-miner/private"):
         (tmp_path / directory).mkdir(mode=0o755)
-    (tmp_path / "run/sparehash-miner/private").chmod(0o750)
+    (tmp_path / "run/surplushash-miner/private").chmod(0o750)
     candidate = tmp_path / "opt/xmrig"
     marker = tmp_path / "executed"
     _ = candidate.write_text(f'#!/bin/sh\ntouch "{marker}"\nexit 0\n', encoding="utf-8")
@@ -52,7 +52,7 @@ def publication(tmp_path: Path) -> Iterator[Publication]:
             patch.object(runtime_spec.pwd, "getpwnam", return_value=pwd.getpwuid(os.getuid())),
             patch.object(runtime_spec.os, "fchown"),
             patch.object(runtime_spec, "binary", return_value=candidate),
-            patch("sparehash.xmrig_config.read_token", return_value="a" * 64),
+            patch("surplushash.xmrig_config.read_token", return_value="a" * 64),
         ):
             yield Publication(cfg, Tree(tmp_path, os.getuid(), layout), candidate, marker)
     finally:

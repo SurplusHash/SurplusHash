@@ -12,19 +12,19 @@ from pathlib import Path
 from typing import final
 from unittest import mock
 
-from sparehash import cli_uninstall, install, ipc, lifecycle
-from sparehash.cli_ops import Client
-from sparehash.deployment import DeploymentError, Tree
-from sparehash.install_ledger import Ledger
-from sparehash.install_manifest import StoreContext, StoreError, locked_store
-from sparehash.lifecycle_lease import ActiveLease, LeaseStore
-from sparehash.xmrig_ledger import PACKAGE_DIR, GroupIdentity, Membership, UserIdentity
-from sparehash.xmrig_manifest import Manifest
+from surplushash import cli_uninstall, install, ipc, lifecycle
+from surplushash.cli_ops import Client
+from surplushash.deployment import DeploymentError, Tree
+from surplushash.install_ledger import Ledger
+from surplushash.install_manifest import StoreContext, StoreError, locked_store
+from surplushash.lifecycle_lease import ActiveLease, LeaseStore
+from surplushash.xmrig_ledger import PACKAGE_DIR, GroupIdentity, Membership, UserIdentity
+from surplushash.xmrig_manifest import Manifest
 
 TOKEN = "a" * 64
 REQUEST = "b" * 32
 PACKAGE_LEAF = PACKAGE_DIR + "/alpha.py"
-CONFIG = "/etc/sparehash/config.toml"
+CONFIG = "/etc/surplushash/config.toml"
 
 
 def forbidden_client(command: ipc.Document, /, *, timeout: float) -> ipc.Document:
@@ -53,9 +53,9 @@ class FakeInfrastructure:
 
 
 def make_tree(root: Path) -> Tree:
-    for name in ("opt", "opt/sparehash", "opt/sparehash/src", "opt/sparehash/src/sparehash",
-                 "usr", "usr/local", "usr/local/bin", "etc", "etc/sparehash", "etc/systemd",
-                 "etc/systemd/system", "var", "var/lib", "var/lib/sparehash"):
+    for name in ("opt", "opt/surplushash", "opt/surplushash/src", "opt/surplushash/src/surplushash",
+                 "usr", "usr/local", "usr/local/bin", "etc", "etc/surplushash", "etc/systemd",
+                 "etc/systemd/system", "var", "var/lib", "var/lib/surplushash"):
         (root / name).mkdir(parents=True, exist_ok=True)
     root.chmod(0o755)
     for path in sorted(root.rglob("*"), key=lambda item: len(item.parts)):
@@ -80,8 +80,8 @@ class UninstallTests(unittest.TestCase):
         return name
 
     def build(self, *, legacy: bool = False) -> None:
-        for name in (PACKAGE_LEAF, "/usr/local/bin/sparehash", "/etc/systemd/system/sparehash.service",
-                     "/etc/systemd/system/sparehash-xmrig.service", CONFIG):
+        for name in (PACKAGE_LEAF, "/usr/local/bin/surplushash", "/etc/systemd/system/surplushash.service",
+                     "/etc/systemd/system/surplushash-xmrig.service", CONFIG):
             _ = self.write(name)
         self.tree.path(cli_uninstall.SHIM).chmod(0o755)
         ledger = Ledger(self.tree)
@@ -90,13 +90,13 @@ class UninstallTests(unittest.TestCase):
             with locked_store(ledger.context()) as store:
                 store.write(Manifest("/opt/xmrig", ()))
             return
-        install.bootstrap(ledger, ("/opt/sparehash", "/opt/sparehash/src", PACKAGE_DIR, PACKAGE_LEAF))
-        receipts = (self.tree.receipt("/usr/local/bin/sparehash", True),
-                    self.tree.receipt("/etc/systemd/system/sparehash.service", True),
-                    self.tree.receipt("/etc/systemd/system/sparehash-xmrig.service", True),
+        install.bootstrap(ledger, ("/opt/surplushash", "/opt/surplushash/src", PACKAGE_DIR, PACKAGE_LEAF))
+        receipts = (self.tree.receipt("/usr/local/bin/surplushash", True),
+                    self.tree.receipt("/etc/systemd/system/surplushash.service", True),
+                    self.tree.receipt("/etc/systemd/system/surplushash-xmrig.service", True),
                     self.tree.receipt(CONFIG, True),
                     UserIdentity("user", "xmrig", 996, 996, True),
-                    GroupIdentity("group", "sparehash", 12345, True))
+                    GroupIdentity("group", "surplushash", 12345, True))
         ledger.applied(0, receipts)
 
     def run_uninstall(self, *, purge: bool = False, root: int = 0, empty: bool = True,
@@ -121,9 +121,9 @@ class UninstallTests(unittest.TestCase):
                 self.assertTrue(self.tree.path(PACKAGE_LEAF).exists())
             if stop_failure and argv[:2] == ("/usr/bin/systemctl", "stop"):
                 raise DeploymentError("helper", "injected stop failure")
-            if argv == ("/usr/local/bin/sparehash", "__cleanup__"):
+            if argv == ("/usr/local/bin/surplushash", "__cleanup__"):
                 self.assertTrue(self.tree.path(PACKAGE_LEAF).exists())
-                self.assertTrue(self.tree.path("/usr/local/bin/sparehash").exists())
+                self.assertTrue(self.tree.path("/usr/local/bin/surplushash").exists())
                 if cleanup_failure:
                     raise DeploymentError("helper", "cleanup safely deferred")
             if groupdel_exit is not None and argv[0] == "/usr/sbin/groupdel":
@@ -132,7 +132,7 @@ class UninstallTests(unittest.TestCase):
         infrastructure = cli_uninstall.Infrastructure(run=run, cgroup_empty=fake.cgroup_empty,
                                                       free_hugepages=fake.free_hugepages, unmerge=fake.unmerge,
                                                       user_lookup=lambda name: (996, 996) if name == "xmrig" else None,
-                                                      group_lookup=lambda name: 12345 if name == "sparehash" else None)
+                                                      group_lookup=lambda name: 12345 if name == "surplushash" else None)
         result = cli_uninstall.uninstall(purge=purge, geteuid=lambda: root, trust=self.tree.trust,
                                          client=client, infrastructure=infrastructure, request_id=REQUEST,
                                          lifecycle_path=self.root / "lifecycle.json")
@@ -201,7 +201,7 @@ class UninstallTests(unittest.TestCase):
                     journal.phase("cleanup")
                 with mock.patch.object(StoreContext, "group", group):
                     result, _, fake = self.run_uninstall(build=False)
-                # Fixture's sparehash identity has GID 12345, not the protected
+                # Fixture's surplushash identity has GID 12345, not the protected
                 # file's GID. Neither an absent checkpoint nor a mismatch is
                 # authority to use the numeric-owner retry path.
                 self.assertEqual(result, 1)
@@ -238,7 +238,7 @@ class UninstallTests(unittest.TestCase):
 
         self.build()
         installer = replace(cli_uninstall._receipts(self.tree.trust), identities=(),
-                            memberships=(Membership("owner", 1000, "sparehash", 12345, True),))
+                            memberships=(Membership("owner", 1000, "surplushash", 12345, True),))
         calls = []
         with mock.patch.object(cli_uninstall.grp, "getgrnam", return_value=SimpleNamespace(gr_gid=12345, gr_mem=[])):
             cli_uninstall._remove_accounts(calls.append, installer, lambda _name: (1000, 1000), lambda _name: 12345)
@@ -246,12 +246,12 @@ class UninstallTests(unittest.TestCase):
 
     def test_changed_unit_preflight_retains_source_and_other_unit(self) -> None:
         self.build()
-        changed = self.tree.path("/etc/systemd/system/sparehash-xmrig.service")
+        changed = self.tree.path("/etc/systemd/system/surplushash-xmrig.service")
         changed.write_bytes(b"changed")
         result, _, fake = self.run_uninstall(build=False)
         self.assertEqual(result, 1)
         self.assertTrue(self.tree.path(PACKAGE_LEAF).exists())
-        self.assertTrue(self.tree.path("/etc/systemd/system/sparehash.service").exists())
+        self.assertTrue(self.tree.path("/etc/systemd/system/surplushash.service").exists())
         self.assertNotIn((cli_uninstall.SHIM, "__cleanup__"), fake.calls)
 
     def test_removes_receipt_owned_artifacts_and_retains_config(self) -> None:
@@ -261,18 +261,18 @@ class UninstallTests(unittest.TestCase):
         # Then only receipt-owned artifacts are gone and config is kept
         self.assertEqual(result, 0)
         self.assertFalse(self.tree.path(PACKAGE_LEAF).exists())
-        self.assertFalse(self.tree.path("/opt/sparehash").exists())
-        self.assertFalse(self.tree.path("/usr/local/bin/sparehash").exists())
-        self.assertFalse(self.tree.path("/etc/systemd/system/sparehash.service").exists())
+        self.assertFalse(self.tree.path("/opt/surplushash").exists())
+        self.assertFalse(self.tree.path("/usr/local/bin/surplushash").exists())
+        self.assertFalse(self.tree.path("/etc/systemd/system/surplushash.service").exists())
         self.assertTrue(self.tree.path(CONFIG).exists())
-        self.assertEqual(fake.calls[:4], [("/usr/bin/systemctl", "disable", "--now", "sparehash.service"),
-                                          ("/usr/bin/systemctl", "stop", "sparehash-xmrig.service"),
+        self.assertEqual(fake.calls[:4], [("/usr/bin/systemctl", "disable", "--now", "surplushash.service"),
+                                          ("/usr/bin/systemctl", "stop", "surplushash-xmrig.service"),
                                           ("empty",), ("hugepages",)])
         calls = self.commands(fake)
         self.assertIn(("hugepages",), fake.calls)
-        self.assertEqual(fake.calls[4], ("/usr/local/bin/sparehash", "__cleanup__"))
+        self.assertEqual(fake.calls[4], ("/usr/local/bin/surplushash", "__cleanup__"))
         self.assertIn(("/usr/sbin/userdel", "xmrig"), calls)
-        self.assertIn(("/usr/sbin/groupdel", "sparehash"), calls)
+        self.assertIn(("/usr/sbin/groupdel", "surplushash"), calls)
         self.assertEqual(calls[-1], ("/usr/bin/systemctl", "daemon-reload"))
 
     def test_purge_also_removes_config(self) -> None:
@@ -291,10 +291,10 @@ class UninstallTests(unittest.TestCase):
 
     def test_changed_cli_is_not_executed_for_cleanup(self) -> None:
         self.build()
-        self.tree.path("/usr/local/bin/sparehash").write_text("foreign replacement")
+        self.tree.path("/usr/local/bin/surplushash").write_text("foreign replacement")
         result, _, fake = self.run_uninstall(build=False)
         self.assertEqual(result, 1)
-        self.assertNotIn(("/usr/local/bin/sparehash", "__cleanup__"), fake.calls)
+        self.assertNotIn(("/usr/local/bin/surplushash", "__cleanup__"), fake.calls)
         self.assertTrue(self.tree.path(PACKAGE_LEAF).exists())
 
     def test_retains_artifacts_when_cgroup_is_not_empty(self) -> None:
@@ -304,7 +304,7 @@ class UninstallTests(unittest.TestCase):
         # Then nothing destructive runs after the failed proof
         self.assertEqual(result, 1)
         self.assertTrue(self.tree.path(PACKAGE_LEAF).exists())
-        self.assertTrue(self.tree.path("/etc/systemd/system/sparehash.service").exists())
+        self.assertTrue(self.tree.path("/etc/systemd/system/surplushash.service").exists())
         self.assertNotIn(("/usr/bin/systemctl", "daemon-reload"), self.commands(fake))
         self.assertNotIn(("/usr/sbin/userdel", "xmrig"), self.commands(fake))
         self.assertTrue(lifecycle.is_retired(self.root / "lifecycle.json"))
@@ -396,7 +396,7 @@ class UninstallTests(unittest.TestCase):
         # Then removal succeeds, preserving the exact hold
         self.assertEqual(result, 0)
         self.assertEqual(store.load(), hold)
-        self.assertEqual(fake.calls[1], ("/usr/bin/systemctl", "stop", "sparehash-xmrig.service"))
+        self.assertEqual(fake.calls[1], ("/usr/bin/systemctl", "stop", "surplushash-xmrig.service"))
 
     def test_refuses_untrusted_or_update_hold_before_any_effect(self) -> None:
         # Given either a competing hold or an unreadable/corrupt sidecar
@@ -419,8 +419,8 @@ class UninstallTests(unittest.TestCase):
                 retirement.assert_not_called()
                 self.assertEqual(fake.calls, [])
                 self.assertTrue(self.tree.path(PACKAGE_LEAF).exists())
-                self.assertTrue(self.tree.path("/usr/local/bin/sparehash").exists())
-                self.assertTrue(errors.getvalue().startswith("sparehash: uninstall: "))
+                self.assertTrue(self.tree.path("/usr/local/bin/surplushash").exists())
+                self.assertTrue(errors.getvalue().startswith("surplushash: uninstall: "))
                 self.assertFalse((self.root / "lifecycle.json").exists())
 
     def test_retirement_failure_refuses_before_service_effects(self) -> None:
@@ -446,7 +446,7 @@ class UninstallTests(unittest.TestCase):
         self.assertEqual(result, 1)
         self.assertTrue(lifecycle.is_retired(self.root / "lifecycle.json"))
         self.assertTrue(self.tree.path(PACKAGE_LEAF).exists())
-        self.assertTrue(self.tree.path("/etc/systemd/system/sparehash.service").exists())
+        self.assertTrue(self.tree.path("/etc/systemd/system/surplushash.service").exists())
         self.assertEqual(len(fake.calls), 2)
         self.assertIn("injected stop failure", errors.getvalue())
         # When retrying the same receipts without rebuilding or controller IPC

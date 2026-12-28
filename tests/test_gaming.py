@@ -14,15 +14,15 @@ from pathlib import Path
 from threading import Thread
 from unittest.mock import patch
 
-from sparehash import gaming, ipc
-from sparehash.__main__ import main
+from surplushash import gaming, ipc
+from surplushash.__main__ import main
 from tests.controller_fixtures import ControllerFixture
 
 
 class GamingTests(unittest.TestCase):
     def test_accounts_when_uid_mismatched_or_name_unsafe_are_rejected(self) -> None:
         # Given / When / Then
-        for uid, name in ((123456, "root"), (0, "-root"), (0, "root\n"), (0, "missing-sparehash-account")):
+        for uid, name in ((123456, "root"), (0, "-root"), (0, "root\n"), (0, "missing-surplushash-account")):
             with self.assertRaises(gaming.UserError):
                 _ = gaming.User(ipc.Uid(uid), name)
 
@@ -100,8 +100,8 @@ class GamingControllerTests(ControllerFixture):
                                                          ("gaming-end", set()), ("gaming-end", set()))
                 for command, expected in cases:
                     at = time.monotonic()
-                    result = subprocess.run((sys.executable, "-m", "sparehash", command),
-                                            env={**os.environ, "SPAREHASH_RUN_DIR": str(root)},
+                    result = subprocess.run((sys.executable, "-m", "surplushash", command),
+                                            env={**os.environ, "SURPLUSHASH_RUN_DIR": str(root)},
                                             capture_output=True, text=True, timeout=2, check=False)
                     self.assertLess(time.monotonic() - at, 1)
                     self.assertEqual((result.returncode, result.stderr), (0, ""))
@@ -116,8 +116,8 @@ class GamingControllerTests(ControllerFixture):
         root.mkdir(mode=0o700)
         # When
         at = time.monotonic()
-        result = subprocess.run((sys.executable, "-m", "sparehash", "gaming-start"),
-                                env={**os.environ, "SPAREHASH_RUN_DIR": str(root)},
+        result = subprocess.run((sys.executable, "-m", "surplushash", "gaming-start"),
+                                env={**os.environ, "SURPLUSHASH_RUN_DIR": str(root)},
                                 capture_output=True, text=True, timeout=2, check=False)
         # Then
         self.assertLess(time.monotonic() - at, 1)

@@ -22,10 +22,10 @@ from pathlib import Path
 
 import pytest
 
-from sparehash import deployment, layout, xmrig_config, xmrig_detect, xmrig_install
-from sparehash.layout import LayoutKind
-from sparehash.paths import physical_path
-from sparehash.xmrig_paths import MANIFEST_RELPATH, MARKER_NAME, PathTrust
+from surplushash import deployment, layout, xmrig_config, xmrig_detect, xmrig_install
+from surplushash.layout import LayoutKind
+from surplushash.paths import physical_path
+from surplushash.xmrig_paths import MANIFEST_RELPATH, MARKER_NAME, PathTrust
 
 VERSION = "xmrig-6.26.0"
 BINARY_BYTES = b"#!/bin/sh\nexit 0\n"
@@ -151,7 +151,7 @@ def test_accepts_consistent_consumers(settings: _Settings, monkeypatch: pytest.M
     installs = xmrig_detect.detect_installations(
         trust=trust, layout=pinned, probe=_detect_probe)
     assert installs == [xmrig_detect.Install(logical_current, (6, 26, 0),
-                                             xmrig_detect.ManagedBy.SPAREHASH, True, False)]
+                                             xmrig_detect.ManagedBy.SURPLUSHASH, True, False)]
 
     # The config dry-run hook snapshots the same authorized current binary.
     xmrig_config.validate_rendered(

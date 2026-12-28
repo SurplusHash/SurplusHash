@@ -14,7 +14,7 @@ import sys
 import tarfile
 from pathlib import Path
 
-BASE = Path("/run/sparehash/recovery")
+BASE = Path("/run/surplushash/recovery")
 ORIGINAL = "f348ed165358668d8101cd121cf07ee2f001295f"
 FILE = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
 
@@ -42,7 +42,7 @@ def unpack(blob: bytes, digest: str, commit: str) -> tuple[dict, dict[str, bytes
     with tarfile.open(fileobj=io.BytesIO(blob), mode="r:") as archive:
         for member in archive:
             if (not member.isfile() or member.name in files or member.size > 256 * 1024
-                    or not re.fullmatch(r"bundle\.json|sparehash/[A-Za-z_][A-Za-z0-9_]*\.py|systemd/sparehash(?:-xmrig)?\.service\.in|qa/(?:recover_uninstall|recovery_stage)\.py", member.name)):
+                    or not re.fullmatch(r"bundle\.json|surplushash/[A-Za-z_][A-Za-z0-9_]*\.py|systemd/surplushash(?:-xmrig)?\.service\.in|qa/(?:recover_uninstall|recovery_stage)\.py", member.name)):
                 raise ValueError("unexpected/linked/oversized archive member")
             stream = archive.extractfile(member)
             if stream is None:
@@ -52,8 +52,8 @@ def unpack(blob: bytes, digest: str, commit: str) -> tuple[dict, dict[str, bytes
     if (set(descriptor) != {"schema", "commit", "original_commit", "files", "original_files", "original_shims"}
             or type(descriptor["schema"]) is not int or descriptor["schema"] != 1
             or descriptor["commit"] != commit or descriptor["original_commit"] != ORIGINAL
-            or not {"sparehash/__init__.py", "sparehash/__main__.py", "qa/recovery_stage.py", "qa/recover_uninstall.py",
-                    "systemd/sparehash.service.in", "systemd/sparehash-xmrig.service.in"} <= files.keys()
+            or not {"surplushash/__init__.py", "surplushash/__main__.py", "qa/recovery_stage.py", "qa/recover_uninstall.py",
+                    "systemd/surplushash.service.in", "systemd/surplushash-xmrig.service.in"} <= files.keys()
             or not 4 <= len(files) <= 130 or descriptor["files"] != {
                 name: hashlib.sha256(data).hexdigest() for name, data in files.items()}):
         raise ValueError("bundle inventory/provenance differs")
@@ -63,7 +63,7 @@ def unpack(blob: bytes, digest: str, commit: str) -> tuple[dict, dict[str, bytes
 def verified_source(stage: Path, digest: str, commit: str) -> tuple[dict, dict[str, bytes]]:
     if stage != BASE / commit or re.fullmatch(r"[0-9a-f]{40}", commit) is None or re.fullmatch(r"[0-9a-f]{64}", digest) is None:
         raise ValueError("fixed recovery staging path/commit/digest required")
-    for path in (Path("/"), Path("/run"), Path("/run/sparehash")):
+    for path in (Path("/"), Path("/run"), Path("/run/surplushash")):
         info = path.lstat()
         if not stat.S_ISDIR(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:
             raise ValueError("unsafe staging ancestor")
@@ -88,7 +88,7 @@ def source_tree(stage: Path, files: dict[str, bytes]) -> Path:
     if not source.exists():
         source.mkdir(mode=0o700)
     protected(source, 0o700, True)
-    expected = {"sparehash", "systemd", "qa"}
+    expected = {"surplushash", "systemd", "qa"}
     if {path.name for path in source.iterdir()} - expected:
         raise ValueError("foreign source entries")
     for directory in expected:
@@ -130,8 +130,8 @@ def main() -> int:
         sys.path.insert(0, str(source / "qa"))
         from recover_uninstall import inactive, private_json, recover
 
-        from sparehash.cli_uninstall import MAX_PROGRESS_BYTES, PROGRESS_PATH, RemovalJournal
-        from sparehash.deployment import Tree
+        from surplushash.cli_uninstall import MAX_PROGRESS_BYTES, PROGRESS_PATH, RemovalJournal
+        from surplushash.deployment import Tree
 
         completion = stage / "complete.json"
         progress = Path(PROGRESS_PATH)
@@ -177,7 +177,7 @@ def main() -> int:
             source_tree(stage, files)
             for name in files:
                 (source / name).unlink()
-            for name in ("sparehash", "systemd", "qa"):
+            for name in ("surplushash", "systemd", "qa"):
                 (source / name).rmdir()
             source.rmdir()
             (stage / "archive.tar").unlink()

@@ -1,6 +1,6 @@
-# SpareHash
+# SurplusHash
 
-> **Experimental v0.4.0 release preparation — not yet published.** SpareHash is a young system-level project.
+> **Experimental v0.4.0 release preparation — not yet published.** SurplusHash is a young system-level project.
 > It has been tested on a limited set of Linux distributions. Review this
 > README, `SECURITY.md`, `docs/platforms.md`, and the limitations section
 > before installing on a machine you care about.
@@ -11,23 +11,32 @@ Release scope and limitations are in the
 For a supervised installation
 and real-game tests, use the [owner checklist](docs/testing-0.2-owner.md).
 
-SpareHash is a CPU-only Monero (RandomX) miner manager for Linux x86_64. It runs
+SurplusHash is a CPU-only Monero (RandomX) miner manager for Linux x86_64. It runs
 [XMRig](https://xmrig.com/) in the background using spare CPU cycles, and
 uses best-effort Steam detection and strict thermal/power/manual blockers to
 pause mining. Unrecognised games can be missed.
 
-SpareHash is CPU-only. There is no GPU mining, no MSR helper, no kernel module,
+SurplusHash is CPU-only. There is no GPU mining, no MSR helper, no kernel module,
 and no network or firewall policy change. The miner runs as a dedicated
 unprivileged `xmrig` user, never as root.
 
 Licensed under GPL-3.0-or-later. See `LICENSE` and `THIRD_PARTY_NOTICES.md`.
 
-## What SpareHash does and does not do
+SurplusHash is the new name for SpareHash; the canonical repository is
+[SurplusHash/SurplusHash](https://github.com/SurplusHash/SurplusHash). Version
+0.4.0 requires a fresh installation. Uninstall any previous SpareHash installation
+using its original uninstall mechanism before installing SurplusHash. Existing
+configuration and data are not migrated or automatically deleted. The package and
+command are `surplushash`; configuration and state live under `/etc/surplushash`
+and `/var/lib/surplushash`, and the services are `surplushash.service` and
+`surplushash-xmrig.service`.
+
+## What SurplusHash does and does not do
 
 - **Does:** install and manage an unprivileged XMRig service that mines only
   when every safety blocker is clear.
 - **Does:** pause mining on battery, on best-effort Steam game detection, above a thermal
-  threshold, or when you run `sparehash pause`.
+  threshold, or when you run `surplushash pause`.
 - **Does:** use low-priority kernel scheduling (`Nice=19`, `SCHED_IDLE`, cgroup
   idle weights where supported). This is not a promise of zero contention.
 - **Does:** verify XMRig downloads against a pinned GPG fingerprint and
@@ -41,7 +50,7 @@ Licensed under GPL-3.0-or-later. See `LICENSE` and `THIRD_PARTY_NOTICES.md`.
 
 ## Supported platforms
 
-SpareHash classifies every host into one of three support tiers. Run `sudo ./install.sh --preflight` to see the tier before any changes are made. See `docs/platforms.md` for the full support matrix, preflight behavior, and platform-specific guidance.
+SurplusHash classifies every host into one of three support tiers. Run `sudo ./install.sh --preflight` to see the tier before any changes are made. See `docs/platforms.md` for the full support matrix, preflight behavior, and platform-specific guidance.
 
 | Tier | Meaning |
 |---|---|
@@ -97,10 +106,10 @@ refusals return 2. See `docs/platforms.md` for the full installer exit contract.
 ### Select and authenticate the source
 
 The v0.4 native bundle requires a fresh installation: uninstall an older
-SpareHash release using its supported uninstall command first. Configuration is
+SurplusHash release using its supported uninstall command first. Configuration is
 retained by default. Later compatible signed bundles update the application and
 its runtime dependencies together, including offline updates. Dependencies are
-bundled at release time in `sparehash/runtime-deps.zip`; the installed system
+bundled at release time in `surplushash/runtime-deps.zip`; the installed system
 does not download Python packages. Only ZIP-importable pure Python wheels are
 supported, and third-party source is not committed to this repository.
 
@@ -108,8 +117,8 @@ The owner-confirmed application signer is the existing Nitrokey certificate:
 **`23E9CE0E1C95324190571379766F2AE440E1019A`** (full primary fingerprint).
 Do not install an unsigned development archive or trust a key bundled only inside
 the same download. Once the experimental release is approved and published,
-obtain `sparehash-0.4.0-bundle-v2.tar.gz` and its adjacent `.asc` asset from the
-[release page](https://github.com/barrelful/sparehash/releases), plus
+obtain `surplushash-0.4.0-bundle-v2.tar.gz` and its adjacent `.asc` asset from the
+[release page](https://github.com/SurplusHash/SurplusHash/releases), plus
 the maintainer public certificate from an independently confirmed channel.
 
 Import that certificate into an isolated keyring and compare its **full primary
@@ -122,11 +131,11 @@ chmod 700 "$VERIFY_HOME"
 gpg --no-options --homedir "$VERIFY_HOME" --import maintainer-confirmed.asc
 gpg --no-options --homedir "$VERIFY_HOME" --fingerprint
 # STOP unless the full primary fingerprint matches the independently confirmed one.
-gpg --no-options --homedir "$VERIFY_HOME" --verify sparehash-0.4.0-bundle-v2.tar.gz.asc sparehash-0.4.0-bundle-v2.tar.gz &&
-mkdir sparehash-0.4.0 &&
-tar -C sparehash-0.4.0 -xzf sparehash-0.4.0-bundle-v2.tar.gz
-cd sparehash-0.4.0
-python3 -I -S -B sparehash/__main__.py --version
+gpg --no-options --homedir "$VERIFY_HOME" --verify surplushash-0.4.0-bundle-v2.tar.gz.asc surplushash-0.4.0-bundle-v2.tar.gz &&
+mkdir surplushash-0.4.0 &&
+tar -C surplushash-0.4.0 -xzf surplushash-0.4.0-bundle-v2.tar.gz
+cd surplushash-0.4.0
+python3 -I -S -B surplushash/__main__.py --version
 sudo ./install.sh --preflight
 ```
 
@@ -161,13 +170,13 @@ sudo ./install.sh
 
 The installer walks you through an interactive setup: wallet address, pool
 host/port, CPU mode, thermal guard, hugepages, and gaming users. It creates the
-`xmrig` system user and the `xmrig`/`sparehash` groups (no `sparehash` user), selects the latest supported XMRig
+`xmrig` system user and the `xmrig`/`surplushash` groups (no `surplushash` user), selects the latest supported XMRig
 release from GitHub and verifies it (pinned GPG fingerprint, SHA-256 checksum),
 or reuses an already verified managed installation, writes configuration to
-`/etc/sparehash/`, and installs two systemd units. It then asks:
+`/etc/surplushash/`, and installs two systemd units. It then asks:
 
-- `Start SpareHash automatically at boot? [Y/n]:`
-- `Start SpareHash controller now? [Y/n]:`
+- `Start SurplusHash automatically at boot? [Y/n]:`
+- `Start SurplusHash controller now? [Y/n]:`
 
 Enter accepts Yes for each. No to boot startup disables the controller unit;
 No to starting now leaves a fresh installation inactive. An existing installation
@@ -189,8 +198,8 @@ an operator can stage a service without starting the controller.
 
 For a cautious first experiment, use the same installer with
 `sudo ./install.sh --no-start --no-enable`. Starting without enabling future boot
-startup is then an explicit `sudo systemctl start sparehash.service` choice;
-`sparehash start` opts into both.
+startup is then an explicit `sudo systemctl start surplushash.service` choice;
+`surplushash start` opts into both.
 
 A dry, read-only preflight reports support, readiness, and gaming coverage
 without changing the host, in human or `--json` form:
@@ -207,14 +216,14 @@ immediately. If you declined startup interactively, you can enable and start it
 later with:
 
 ```
-sudo sparehash start
+sudo surplushash start
 ```
 
 Check status:
 
 ```
-sudo sparehash status
-sudo sparehash status --json
+sudo surplushash status
+sudo surplushash status --json
 ```
 
 Mining does not begin instantly. The controller evaluates every blocker, waits
@@ -223,11 +232,11 @@ freshly authorized miner start.
 
 ## CLI reference
 
-`sparehash --version` reports the package version and full build commit without
+`surplushash --version` reports the package version and full build commit without
 root, Git, network, controller or access to private configuration. Development
 checkouts without a release stamp report `commit unknown`.
 
-`sparehash update --check` is unprivileged and read-only. It discovers published
+`surplushash update --check` is unprivileged and read-only. It discovers published
 numeric releases including experimental pre-releases, but requires a bundle-v2 archive
 and adjacent `.asc` asset. Discovery is not signature verification. Application
 mutation (`update`, `update --from ARCHIVE`, `update --recover`) requires root;
@@ -239,7 +248,7 @@ Every public command:
 | Command | Flags | Requires root | Description |
 |---|---|---|---|
 | `install` | `--answers FILE`, `--use-existing`, `--clear-lifecycle-latch`, `--operation-id ID`, `--no-start`, `--no-enable`, `--preflight`, `--json`, `--yes` | yes | Fresh install or explicit reinstall after completed removal; not an in-place upgrade |
-| `uninstall` | `--purge` | yes | Remove SpareHash; configuration retained unless `--purge` |
+| `uninstall` | `--purge` | yes | Remove SurplusHash; configuration retained unless `--purge` |
 | `status` | `--json` | yes | Show controller, miner, blockers, power, thermal, hugepages, gaming, API |
 | `start` | | yes | Enable and start the controller (`systemctl enable --now`) |
 | `stop` | | yes | Stop controller and miner (does not disable; reboot can resume) |
@@ -261,7 +270,7 @@ not user-facing.
 
 ## Configuration
 
-The public configuration lives at `/etc/sparehash/config.toml`. Use the installer
+The public configuration lives at `/etc/surplushash/config.toml`. Use the installer
 wizard or an answers file to configure installation; `config show` is read-only.
 `config edit` remains deferred. All keys and their defaults:
 
@@ -274,7 +283,7 @@ donate_level = 1
 host = ""
 port = 3333
 tls = false
-worker = "sparehash"
+worker = "surplushash"
 
 [cpu]
 mode = "spare"               # spare | spare-capped | custom
@@ -308,7 +317,7 @@ reconcile_seconds = 30       # how often the controller re-evaluates blockers
 binary = "/opt/xmrig/current/xmrig"
 ```
 
-The generated `/etc/sparehash/xmrig.json` (mode 0640, root:sparehash) contains
+The generated `/etc/surplushash/xmrig.json` (mode 0640, root:surplushash) contains
 the full XMRig configuration including a localhost-only API access token. This
 token is generated once at install time and preserved across reconfiguration.
 Never share it.
@@ -317,7 +326,7 @@ Never share it.
 
 External policies are disabled by default. To enable them in a development
 installation with urllib3 available to the controller, add this example to
-`/etc/sparehash/config.toml`. Replace the URL with your Prometheus-compatible
+`/etc/surplushash/config.toml`. Replace the URL with your Prometheus-compatible
 server and the `instance` label with your Node Exporter target. The URL can
 include a path prefix such as `/prometheus`.
 
@@ -352,8 +361,8 @@ with value `1` when mining is permitted. Then restart the controller and check
 the policy status:
 
 ```bash
-sudo systemctl restart sparehash.service
-sudo sparehash status --json
+sudo systemctl restart surplushash.service
+sudo surplushash status --json
 ```
 
 Look under `external_policies` for the policy's state, reason, observation age
@@ -377,29 +386,29 @@ section accepts only `enabled = false`; any other value is rejected.
 
 ## Safety model
 
-SpareHash uses a blocker-based readiness system. The controller evaluates all
+SurplusHash uses a blocker-based readiness system. The controller evaluates all
 blockers on every reconciliation cycle. Mining starts only when every blocker is
 clear. The four native blockers are:
 
 - **Battery**: credible battery inventory with on-battery/Discharging status, or
   unknown/stale power evidence (fail-closed)
 - **Gaming**: a Steam reaper is recognised, scanning fails/is stale, or an authenticated hook holds inhibition
-- **Manual**: operator issued `sparehash pause`
+- **Manual**: operator issued `surplushash pause`
 - **Thermal**: CPU temperature at or above `thermal.pause_c`, or sensor unreadable
   (fail-safe)
 
 The controller uses `BindsTo=` and `After=` dependencies with `sd_notify`
-readiness. The miner unit (`sparehash-xmrig.service`) is `static`; it is started
+readiness. The miner unit (`surplushash-xmrig.service`) is `static`; it is started
 only by the controller wrapper, never directly. If the controller dies, the
 miner stops with it.
 
 ### Why the miner unit is static
 
-`sparehash-xmrig.service` is `static` (not `enabled`) and has an
-`ExecCondition=+/usr/local/bin/sparehash __authorize_miner__` that runs as root.
+`surplushash-xmrig.service` is `static` (not `enabled`) and has an
+`ExecCondition=+/usr/local/bin/surplushash __authorize_miner__` that runs as root.
 Before systemd ever starts XMRig, this condition asks the controller for a
 fresh, generation-scoped authorization. A direct `systemctl start
-sparehash-xmrig.service` therefore succeeds only when the controller would have
+surplushash-xmrig.service` therefore succeeds only when the controller would have
 started mining anyway. If the controller is down or any blocker is active, the
 condition fails and XMRig does not run.
 
@@ -419,7 +428,7 @@ and degraded warning, not a central blocker.
 
 ## Power and UPS guard
 
-SpareHash reads power state from two sources: UPower (D-Bus) and `/sys/class/power_supply`.
+SurplusHash reads power state from two sources: UPower (D-Bus) and `/sys/class/power_supply`.
 Both are consulted independently. The policy is conservative:
 
 - **Battery present**: if either credible source reports on-battery/Discharging,
@@ -488,20 +497,20 @@ ownership-safe removal handling for previously installed hooks remains.
 
 ### Manual pause interaction
 
-A manual `sparehash pause` is independent of gaming blockers. Both must clear
-for mining to start. `sparehash resume` clears only the manual pause and cannot
+A manual `surplushash pause` is independent of gaming blockers. Both must clear
+for mining to start. `surplushash resume` clears only the manual pause and cannot
 bypass an active gaming blocker.
 
 ### Group membership and `sg`
 
 Existing hook users need authorized access to the control socket at
-`/run/sparehash/control.sock`; new setup does not add group memberships.
-Only grant `sparehash` group access to trusted users. Group membership
+`/run/surplushash/control.sock`; new setup does not add group memberships.
+Only grant `surplushash` group access to trusted users. Group membership
 takes effect at next login. To apply it to the current session without logging
 out:
 
 ```
-sg sparehash -c "sparehash gaming-start"
+sg surplushash -c "surplushash gaming-start"
 ```
 
 ## Hugepages
@@ -523,7 +532,7 @@ Key constraints:
 
 ## Thermal guard
 
-Thermal protection is off by default. When `thermal.enabled = true`, SpareHash discovers the CPU temperature sensor
+Thermal protection is off by default. When `thermal.enabled = true`, SurplusHash discovers the CPU temperature sensor
 automatically. Supported drivers: `coretemp` (Intel), `k10temp` and `zenpower`
 (AMD). The guard uses hysteresis: mining pauses at `pause_c` (default 85 C) and
 resumes at `resume_c` (default 75 C).
@@ -536,7 +545,7 @@ found.
 ## Lifecycle latch (reinstall behavior)
 
 Root uninstall works independently of controller IPC. It durably writes the
-retirement latch at `/var/lib/sparehash/lifecycle.json`, then stops/disables the
+retirement latch at `/var/lib/surplushash/lifecycle.json`, then stops/disables the
 controller, stops the miner, and requires empty-cgroup proof before receipt-owned
 removal. A partial failure after retirement leaves the system retired too.
 An existing uninstall sidecar lease is retained; no lease is required or created
@@ -558,14 +567,14 @@ partial-uninstall failure before opting into reinstall.
 
 ## DNS filtering
 
-SpareHash resolves pool hostnames through the system resolver. If DNS resolution
+SurplusHash resolves pool hostnames through the system resolver. If DNS resolution
 fails and a filtered DNS path is available, the status output includes a hint:
 
 ```
 dns_hint: Pool resolution failed; filtered DNS is possible; check resolver/network policy.
 ```
 
-No DNS policy is changed by SpareHash itself. If your DNS setup blocks the pool,
+No DNS policy is changed by SurplusHash itself. If your DNS setup blocks the pool,
 you must add the pool domain to your resolver's allowlist yourself.
 
 ## Logs
@@ -573,12 +582,12 @@ you must add the pool domain to your resolver's allowlist yourself.
 Stream recent logs from both units:
 
 ```
-sparehash logs
-sparehash logs --follow
+surplushash logs
+surplushash logs --follow
 ```
 
-This streams the last 100 lines (or follows live) from `sparehash.service` and
-`sparehash-xmrig.service` via `journalctl`. No pager, no caller-controlled
+This streams the last 100 lines (or follows live) from `surplushash.service` and
+`surplushash-xmrig.service` via `journalctl`. No pager, no caller-controlled
 query.
 
 ## Application updates, deferred workflows and uninstall
@@ -604,20 +613,20 @@ Ordinary installation also refuses an existing protected CLI after a read-only
 check, before clearing retirement or collecting capabilities. Omitting deferred
 flags is not an alternate in-place reconfiguration route.
 
-Remove SpareHash:
+Remove SurplusHash:
 
 ```
-sudo sparehash uninstall
+sudo surplushash uninstall
 ```
 
 Configuration and manual state are retained by default. To also remove unchanged,
 receipt-owned configuration:
 
 ```
-sudo sparehash uninstall --purge
+sudo surplushash uninstall --purge
 ```
 
-`--purge` does **not** erase all `/var/lib/sparehash` state, retirement/receipt
+`--purge` does **not** erase all `/var/lib/surplushash` state, retirement/receipt
 records, foreign files or an externally owned XMRig. Changed owned files cause
 safe refusal instead of deletion. Removal needs no running controller or network;
 resolve a partial removal before explicitly clearing retirement for reinstall.
@@ -635,27 +644,27 @@ before retirement or service changes.
 
 | Path | Purpose |
 |---|---|---|
-| `/opt/sparehash/src/` | Installed Python package |
+| `/opt/surplushash/src/` | Installed Python package |
 | `/opt/xmrig/current/` | Symlink to the active verified XMRig binary |
-| `/etc/sparehash/config.toml` | Public configuration (mode 0644) |
-| `/etc/sparehash/xmrig.json` | Generated XMRig config with API token (mode 0640, root:sparehash) |
-| `/etc/sparehash/xmrig.runtime.json` | Runtime copy for the miner wrapper (mode 0640, root:xmrig) |
-| `/var/lib/sparehash/` | State directory (manifest, hugepage lease, controller state) |
-| `/run/sparehash/control.sock` | Controller IPC socket (mode 0660, root:sparehash) |
-| `/etc/systemd/system/sparehash.service` | Controller unit |
-| `/etc/systemd/system/sparehash-xmrig.service` | Miner unit (static) |
-| `/usr/local/bin/sparehash` | CLI entry point |
+| `/etc/surplushash/config.toml` | Public configuration (mode 0644) |
+| `/etc/surplushash/xmrig.json` | Generated XMRig config with API token (mode 0640, root:surplushash) |
+| `/etc/surplushash/xmrig.runtime.json` | Runtime copy for the miner wrapper (mode 0640, root:xmrig) |
+| `/var/lib/surplushash/` | State directory (manifest, hugepage lease, controller state) |
+| `/run/surplushash/control.sock` | Controller IPC socket (mode 0660, root:surplushash) |
+| `/etc/systemd/system/surplushash.service` | Controller unit |
+| `/etc/systemd/system/surplushash-xmrig.service` | Miner unit (static) |
+| `/usr/local/bin/surplushash` | CLI entry point |
 
 ### Atomic/redirect paths
 
 On Atomic distributions (Fedora Silverblue, Bazzite, Kinoite), the filesystem
 redirects `/opt` to `/var/opt` and `/usr/local` to `/var/usrlocal`. The
 installer recognizes these redirects and operates on the physical paths while
-receipting the logical identities. Configuration at `/etc/sparehash/` is not
+receipting the logical identities. Configuration at `/etc/surplushash/` is not
 redirected. The installer never creates, modifies, or removes OS-level redirect
 links. See `docs/platforms.md` for details.
 
-## What SpareHash does not do
+## What SurplusHash does not do
 
 - No GPU mining
 - No MSR reads or writes, no kernel modules, no sysctl drop-ins
@@ -680,59 +689,59 @@ links. See `docs/platforms.md` for details.
 
 ## Troubleshooting
 
-### `sudo sparehash status` shows `controller: unavailable`
+### `sudo surplushash status` shows `controller: unavailable`
 
-Status requires root; use `sudo sparehash status` (or add `--json`). An
+Status requires root; use `sudo surplushash status` (or add `--json`). An
 unavailable controller means its socket is missing or refuses connections,
 usually because the controller unit is not running. Other IPC failures report
 `controller: ipc-error` with exit code 1, not a stopped controller. Check:
 
 ```
-systemctl status sparehash.service
-sparehash logs
+systemctl status surplushash.service
+surplushash logs
 ```
 
-### `sparehash pause` or `sparehash gaming-start` says "socket access denied"
+### `surplushash pause` or `surplushash gaming-start` says "socket access denied"
 
-Status requires root even if your user belongs to `sparehash`; run
-`sudo sparehash status`. For pause/resume and gaming hooks, your user must be
-root or in the `sparehash` group to use the control socket. The
+Status requires root even if your user belongs to `surplushash`; run
+`sudo surplushash status`. For pause/resume and gaming hooks, your user must be
+root or in the `surplushash` group to use the control socket. The
 installer does not add new hook memberships; trusted users can be added manually:
 
 ```
-sudo usermod -aG sparehash $USER
+sudo usermod -aG surplushash $USER
 ```
 
-Then log out and back in, or use `sg sparehash -c "sparehash ..."`.
+Then log out and back in, or use `sg surplushash -c "surplushash ..."`.
 
-### Mining never starts after `sparehash start`
+### Mining never starts after `surplushash start`
 
-This is usually expected behavior. Check `sudo sparehash status` for active blockers.
+This is usually expected behavior. Check `sudo surplushash status` for active blockers.
 A fresh install needs:
 
 1. controller to finish startup observations;
 2. the minimum dwell interval (default 60 s) after the last automatic stop;
 3. every blocker to be clear.
 
-A manual `sparehash pause` persists until `sparehash resume`.
+A manual `surplushash pause` persists until `surplushash resume`.
 
 ### `thermal_status: UNAVAILABLE`
 
-No supported CPU thermal sensor was found. SpareHash supports `coretemp`,
+No supported CPU thermal sensor was found. SurplusHash supports `coretemp`,
 `k10temp`, and `zenpower`. If thermal guard is disabled, this is informational.
 If enabled, mining is blocked because the sensor is unavailable.
 
 ### `dns_hint` appears
 
 The pool hostname could not be resolved. Check connectivity and your DNS
-resolver. SpareHash does not change DNS settings.
+resolver. SurplusHash does not change DNS settings.
 
-### `sparehash uninstall` fails with "lifecycle busy"
+### `surplushash uninstall` fails with "lifecycle busy"
 
 An application or historical operation may be holding the lease. Let an active
 operation finish, then retry. For an incomplete v0.4+ app transaction use
-`sudo sparehash update --recover`; for historical holds seek maintainer help.
-Inspect `sparehash logs` and the lifecycle records before recovery. A controller
+`sudo surplushash update --recover`; for historical holds seek maintainer help.
+Inspect `surplushash logs` and the lifecycle records before recovery. A controller
 restart doesn't clear an external hold, and the reinstall flag doesn't erase an
 update hold. Don't delete lifecycle files to bypass the safety barrier.
 
@@ -752,10 +761,10 @@ equivalent and may leave mining inhibited.
 
 ## Profitability and electricity
 
-SpareHash does not calculate profitability, electricity cost, or expected
+SurplusHash does not calculate profitability, electricity cost, or expected
 revenue. CPU mining on many machines costs more in electricity than it earns in
-Monero. Before leaving SpareHash running continuously, estimate your power draw
-and local electricity rate. SpareHash's battery guard helps prevent laptop
+Monero. Before leaving SurplusHash running continuously, estimate your power draw
+and local electricity rate. SurplusHash's battery guard helps prevent laptop
 drain, but it does not make mining profitable.
 
 ## QA
@@ -766,7 +775,7 @@ which tests are destructive and must run only in a disposable VM. See
 machine.**
 
 `qa/qa_release_smoke.sh` is the required disposable-VM acceptance entrypoint.
-It requires `--yes`, `SPAREHASH_QA_DISPOSABLE_VM=YES` and a verified source SHA-256,
+It requires `--yes`, `SURPLUSHASH_QA_DISPOSABLE_VM=YES` and a verified source SHA-256,
 exercises actual install/operation/removal paths, and ends purged/retired. Its
 attributed synthetic miner never hashes or contacts a pool; no real-pool mining
 is permitted. S5 separately freezes candidate commit/artifact identity. Passing
@@ -775,13 +784,13 @@ and evidence requirements.
 
 ## Contributing
 
-SpareHash is licensed under the GPLv3. By contributing, you agree to license
+SurplusHash is licensed under the GPLv3. By contributing, you agree to license
 your work under the same license. See `CONTRIBUTING.md` and `docs/architecture.md`
 for development setup and design invariants.
 
 ## Support
 
-SpareHash is experimental software. File issues against the repository. Do not
-contact upstream XMRig for SpareHash-specific problems.
+SurplusHash is experimental software. File issues against the repository. Do not
+contact upstream XMRig for SurplusHash-specific problems.
 
 For security issues, see `SECURITY.md`.

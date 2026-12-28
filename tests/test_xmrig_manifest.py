@@ -9,13 +9,13 @@ from dataclasses import replace
 from typing import Callable, Final, final
 from unittest import mock
 
-from sparehash import xmrig_install as install
-from sparehash.xmrig_ledger import Action, Artifact, GroupIdentity, Installer, Json, Membership, UserIdentity, items, mapping
-from sparehash.xmrig_manifest import Manifest, ManifestError, VersionRecord, format_manifest, parse_manifest
+from surplushash import xmrig_install as install
+from surplushash.xmrig_ledger import Action, Artifact, GroupIdentity, Installer, Json, Membership, UserIdentity, items, mapping
+from surplushash.xmrig_manifest import Manifest, ManifestError, VersionRecord, format_manifest, parse_manifest
 from tests.xmrig_layout_fixtures import DATE, FakeGate, Layout, canonical_manifest, release_members, request_for, source_for, write_tar
 
 VERSION = "xmrig-6.26.0"
-FILE = "/etc/sparehash/config.toml"
+FILE = "/etc/surplushash/config.toml"
 LOAD_JSON: Final[Callable[..., Json]] = json.loads
 
 
@@ -29,8 +29,8 @@ def receipt_at(document: dict[str, Json], section: str) -> dict[str, Json]:
 
 def installer_fixture() -> Installer:
     return Installer(1, "installing", (UserIdentity("user", "xmrig", 996, 996, False),
-                                     GroupIdentity("group", "sparehash", 983, True)),
-                     (Membership("osint", 1000, "sparehash", 983, True),),
+                                     GroupIdentity("group", "surplushash", 983, True)),
+                     (Membership("osint", 1000, "surplushash", 983, True),),
                      (Artifact(FILE, FILE, "file", True, 0, 0, 0o644, 1, 20, "a" * 64),),
                      (Action(1, "b" * 32, DATE, "write-file", FILE, "pending"),))
 
@@ -245,7 +245,7 @@ class ManifestMutationTests(unittest.TestCase):
             rename(src, dst, src_dir_fd=src_dir_fd, dst_dir_fd=dst_dir_fd)
 
         # When / Then
-        with mock.patch.object(install, "verify_release"), mock.patch("sparehash.xmrig_layout.os.rename", side_effect=reject_link):
+        with mock.patch.object(install, "verify_release"), mock.patch("surplushash.xmrig_layout.os.rename", side_effect=reject_link):
             with self.assertRaises(install.InstallError):
                 _ = install.update_flow(request_for(archive, (6, 26, 1)), context)
         self.assertEqual(self.layout.manifest.read_bytes(), self.prior)

@@ -12,9 +12,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import final
 
-from sparehash.controller_io import Generation, LifecycleBusy
-from sparehash.xmrig_install import InstallRequest, ReleaseArtifacts
-from sparehash.xmrig_paths import PathTrust
+from surplushash.controller_io import Generation, LifecycleBusy
+from surplushash.xmrig_install import InstallRequest, ReleaseArtifacts
+from surplushash.xmrig_paths import PathTrust
 
 DATE = "2026-10-07T00:00:00Z"
 

@@ -12,27 +12,27 @@ from unittest.mock import Mock, patch
 
 import pytest
 
-from sparehash import runtime
-from sparehash.deployment import DeploymentError, Tree
-from sparehash.paths import CONTROL_SOCK, MINER_RUN_DIR, RUN_DIR
+from surplushash import runtime
+from surplushash.deployment import DeploymentError, Tree
+from surplushash.paths import CONTROL_SOCK, MINER_RUN_DIR, RUN_DIR
 
 
 @pytest.fixture
 def tree(tmp_path: Path) -> Tree:
-    for relative in ("run", "run/sparehash", "run/sparehash/ipc",
-                     "run/sparehash-miner", "run/sparehash-miner/private"):
+    for relative in ("run", "run/surplushash", "run/surplushash/ipc",
+                     "run/surplushash-miner", "run/surplushash-miner/private"):
         (tmp_path / relative).mkdir(mode=0o755)
-    for parent in ("run/sparehash", "run/sparehash-miner"):
+    for parent in ("run/surplushash", "run/surplushash-miner"):
         (tmp_path / parent).chmod(0o711)
-    (tmp_path / "run/sparehash/ipc").chmod(0o750)
-    (tmp_path / "run/sparehash-miner/private").chmod(0o750)
+    (tmp_path / "run/surplushash/ipc").chmod(0o750)
+    (tmp_path / "run/surplushash-miner/private").chmod(0o750)
     return Tree(tmp_path, os.getuid())
 
 
 def test_paths_separate_protected_children_from_manager_parents():
-    assert str(RUN_DIR) == "/run/sparehash/ipc"
+    assert str(RUN_DIR) == "/run/surplushash/ipc"
     assert CONTROL_SOCK == RUN_DIR / "control.sock"
-    assert str(MINER_RUN_DIR) == "/run/sparehash-miner/private"
+    assert str(MINER_RUN_DIR) == "/run/surplushash-miner/private"
 
 
 def test_traversal_uses_path_descriptors_without_weakening_ancestor_checks(tree: Tree):
@@ -43,10 +43,10 @@ def test_traversal_uses_path_descriptors_without_weakening_ancestor_checks(tree:
         opened.append((path, flags))
         return original(path, flags, *args, **kwargs)
 
-    with patch("sparehash.deployment.os.open", side_effect=record), ExitStack() as stack:
+    with patch("surplushash.deployment.os.open", side_effect=record), ExitStack() as stack:
         fd = tree.pin(stack, str(MINER_RUN_DIR))
         assert os.fstat(fd).st_uid == os.getuid()
-    intermediate = [flags for name, flags in opened if name == "sparehash-miner"]
+    intermediate = [flags for name, flags in opened if name == "surplushash-miner"]
     assert intermediate and all(flags & os.O_PATH and flags & os.O_NOFOLLOW for flags in intermediate)
     leaf = [flags for name, flags in opened if name == "private"]
     assert leaf and not leaf[-1] & os.O_PATH
@@ -55,7 +55,7 @@ def test_traversal_uses_path_descriptors_without_weakening_ancestor_checks(tree:
 
 @pytest.mark.parametrize("fault", ["writable", "symlink"])
 def test_path_descriptors_still_refuse_unsafe_intermediate_ancestors(tree: Tree, fault: str):
-    ancestor = tree.path("/run/sparehash-miner")
+    ancestor = tree.path("/run/surplushash-miner")
     if fault == "writable":
         ancestor.chmod(0o777)
     else:
@@ -178,7 +178,7 @@ def test_vm_fixture_handles_initial_stop_before_sentinel_creation(monkeypatch, t
     assert "--property=TemporaryFileSystem=/run/systemd:ro /run/dbus:ro" in command
     assert "--property=NoNewPrivileges=yes" in command
     assert "--property=ProtectSystem=strict" in command
-    assert command[-2:] == ["/usr/local/bin/sparehash", "__cleanup__"]
+    assert command[-2:] == ["/usr/local/bin/surplushash", "__cleanup__"]
     fake = SimpleNamespace(result={})
     module.LayoutAcceptance.foreign_preserved(fake)
     marker = tmp_path / "foreign"

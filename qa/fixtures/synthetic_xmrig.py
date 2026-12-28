@@ -1,7 +1,7 @@
 #!/usr/bin/python3
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (c) 2026 SpareHash contributors
-"""SpareHash-owned lifecycle fixture, NOT upstream XMRig; no mining or pools."""
+"""SurplusHash-owned lifecycle fixture, NOT upstream XMRig; no mining or pools."""
 
 import json
 import os
@@ -12,7 +12,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 assert os.geteuid() != 0, "fixture must never execute as root"
 if "--version" in sys.argv:
-    print("XMRig 6.26.0 (SpareHash SYNTHETIC non-hashing lifecycle fixture)")
+    print("XMRig 6.26.0 (SurplusHash SYNTHETIC non-hashing lifecycle fixture)")
     raise SystemExit(0)
 cfg = json.loads(Path(sys.argv[sys.argv.index("--config") + 1]).read_text())
 if "--dry-run" in sys.argv:

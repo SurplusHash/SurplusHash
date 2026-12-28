@@ -12,11 +12,11 @@ startup preferences. A running controller returns to active; a stopped controlle
 remains stopped. Mining re-evaluates current blockers rather than resuming blindly.
 
 ```sh
-sparehash --version
-sparehash update --check
-sudo sparehash update
-sudo sparehash update --from ./release.tar.gz
-sudo sparehash update --recover
+surplushash --version
+surplushash update --check
+sudo surplushash update
+sudo surplushash update --from ./release.tar.gz
+sudo surplushash update --recover
 ```
 
 Check/from/recover are mutually exclusive. Check is rootless and read-only; an
@@ -41,15 +41,15 @@ alone does not establish archive trust. Missing/incorrect trust still fails clos
 
 Ordinary incomplete-publication/activation failures restore the protected previous
 app, launcher, both units and app receipts automatically. An interrupted process
-retains `/var/lib/sparehash/update.json` and its matching lifecycle hold. Any
+retains `/var/lib/surplushash/update.json` and its matching lifecycle hold. Any
 journal, including a corrupt one or one without a hold, inhibits mining across
 restart while status IPC remains available. Do not delete journals or holds.
 
-Run `sudo sparehash update --recover`. With a broken/missing installed CLI, use
+Run `sudo surplushash update --recover`. With a broken/missing installed CLI, use
 the known-good protected source copy printed before publication:
 
 ```sh
-sudo /usr/bin/python3 -I -S -B /opt/sparehash/.update-backup/src/sparehash/__main__.py update --recover
+sudo /usr/bin/python3 -I -S -B /opt/surplushash/.update-backup/src/surplushash/__main__.py update --recover
 ```
 
 Recovery restores an incomplete installation, or finishes finalisation of an

@@ -38,12 +38,12 @@ from contention_safety import (
     validate_services,
 )
 
-SCHEMA = "sparehash-supervised-cpu-v1"
+SCHEMA = "surplushash-supervised-cpu-v1"
 METHOD = "sha256-input-mib-v1/owned-spawn-synchronised-v1"
 REPO = Path(__file__).resolve().parents[1]
-MANUAL_STOP = ("This program did NOT stop SpareHash. In your own terminal, verify both services; "
-               "if necessary run: sudo systemctl stop sparehash.service\n"
-               "Then: systemctl is-active sparehash.service; systemctl is-active sparehash-xmrig.service\n"
+MANUAL_STOP = ("This program did NOT stop SurplusHash. In your own terminal, verify both services; "
+               "if necessary run: sudo systemctl stop surplushash.service\n"
+               "Then: systemctl is-active surplushash.service; systemctl is-active surplushash-xmrig.service\n"
                "Both must be inactive. Do not automatically restart mining.")
 
 
@@ -300,7 +300,7 @@ def compare_sessions(old: Row, new: Row) -> Row:
         warnings.append("Stopped throughput changed by more than 5% between sessions; background drift confounds attribution")
     deltas = {name: new["comparison"][name]["degradation_percent"] - old["comparison"][name]["degradation_percent"]
               for name in ("relative_to_baseline_a", "relative_to_baseline_b")}
-    return {"schema": "sparehash-cpu-comparison-v1", "old_session": old["id"], "new_session": new["id"],
+    return {"schema": "surplushash-cpu-comparison-v1", "old_session": old["id"], "new_session": new["id"],
             "throughput_changes": changes, "old_comparison": old["comparison"], "new_comparison": new["comparison"],
             "degradation_change_percentage_points": deltas,
             "old_installed": old["installed"], "new_installed": new["installed"],
@@ -310,7 +310,7 @@ def compare_sessions(old: Row, new: Row) -> Row:
 
 
 def readable_report(session: Row) -> str:
-    lines = ["SpareHash supervised CPU measurement — NOT a performance acceptance pass",
+    lines = ["SurplusHash supervised CPU measurement — NOT a performance acceptance pass",
              f"Session: {session['id']}   Status: {session['status']}"]
     for label, phase in session.get("phases", {}).items():
         lines.append(f"{label}: {phase['median_mib_per_second']:.2f} MiB/s; "
@@ -395,10 +395,10 @@ def run_session(directory: Path, parameters: Row, *, confirm: Callable[..., None
         print("Service states:", ", ".join(name + "=" + initial[name]["ActiveState"] for name in UNITS))
         instructions = {
             "baseline_a": ("Confirm the plan and that BOTH services are stopped. If needed, manually run "
-                           "sudo systemctl stop sparehash.service in your other terminal.", "STOPPED"),
-            "mining": ("In your OTHER terminal, manually run sudo systemctl start sparehash.service. "
+                           "sudo systemctl stop surplushash.service in your other terminal.", "STOPPED"),
+            "mining": ("In your OTHER terminal, manually run sudo systemctl start surplushash.service. "
                        "Press Enter here when ready for an activity check.", ""),
-            "baseline_b": ("In your OTHER terminal, manually run sudo systemctl stop sparehash.service. "
+            "baseline_b": ("In your OTHER terminal, manually run sudo systemctl stop surplushash.service. "
                            "Confirm BOTH services are inactive before the second baseline.", "STOPPED"),
         }
         for label in ("baseline_a", "mining", "baseline_b"):
@@ -466,7 +466,7 @@ def compare_saved(base: Path) -> None:
         raise SafetyAbort("Comparison refused: selections or like-for-like parameters differ") from error
     directory = new_directory(base, "comparison")
     write_json(directory / "comparison.json", result)
-    lines = ["SpareHash session comparison — MEASUREMENT ONLY", result["old_session"] + " → " + result["new_session"]]
+    lines = ["SurplusHash session comparison — MEASUREMENT ONLY", result["old_session"] + " → " + result["new_session"]]
     for label, row in result["throughput_changes"].items():
         lines.append(f"{label}: {row['old_mib_per_second']:.2f} → {row['new_mib_per_second']:.2f} MiB/s "
                      f"({row['change_percent']:+.2f}%); max CPU {row['old_max_observed_c']:.1f} → {row['new_max_observed_c']:.1f} C")
@@ -500,7 +500,7 @@ def main() -> int:
     parser.add_argument("--repeats", type=int, default=3)
     parser.add_argument("--warmup", type=float, default=1)
     parser.add_argument("--abort-c", type=float, default=80, help="thermal abort threshold, 40..80 C")
-    parser.add_argument("--output-dir", type=Path, default=Path.home() / "sparehash-contention-results")
+    parser.add_argument("--output-dir", type=Path, default=Path.home() / "surplushash-contention-results")
     parser.add_argument("--compare", action="store_true", help="select two completed sessions; no workload or host probes")
     args = parser.parse_args()
     if os.geteuid() == 0:

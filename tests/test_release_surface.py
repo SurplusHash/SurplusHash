@@ -6,10 +6,10 @@ from unittest.mock import patch
 
 import pytest
 
-from sparehash import install
-from sparehash.__main__ import main
-from sparehash.config import Config
-from sparehash.preflight import HostFacts, evaluate
+from surplushash import install
+from surplushash.__main__ import main
+from surplushash.config import Config
+from surplushash.preflight import HostFacts, evaluate
 from tests.install_fixture import capabilities
 
 
@@ -88,7 +88,7 @@ def test_default_install_cannot_bypass_deferral_or_clear_retirement() -> None:
         install.lifecycle, "clear_lifecycle_latch",
     ) as clear, redirect_stderr(output):
         assert main(["install", "--clear-lifecycle-latch"], geteuid=lambda: 0) == 2
-    tree.read.assert_called_once_with("/usr/local/bin/sparehash")
+    tree.read.assert_called_once_with("/usr/local/bin/surplushash")
     detect.assert_not_called()
     clear.assert_not_called()
     assert "existing installation refused" in output.getvalue()

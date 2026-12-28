@@ -15,8 +15,8 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 README_PATH = REPO_ROOT / "README.md"
-MAIN_PATH = REPO_ROOT / "sparehash" / "__main__.py"
-CONFIG_PATH = REPO_ROOT / "sparehash" / "config.py"
+MAIN_PATH = REPO_ROOT / "surplushash" / "__main__.py"
+CONFIG_PATH = REPO_ROOT / "surplushash" / "config.py"
 
 
 def _read(path: Path) -> str:
@@ -52,7 +52,7 @@ def _cli_flags() -> list[str]:
     """Extract flags from the parser definitions in __main__.py and install.py."""
     flags: list[str] = []
     hidden = {"--bootstrap-created"}
-    for path in (MAIN_PATH, REPO_ROOT / "sparehash" / "install.py"):
+    for path in (MAIN_PATH, REPO_ROOT / "surplushash" / "install.py"):
         if not path.exists():
             continue
         source = _read(path)

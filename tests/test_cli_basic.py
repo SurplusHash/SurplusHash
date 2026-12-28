@@ -15,16 +15,16 @@ from threading import Thread
 from typing import Literal
 from unittest.mock import Mock, call, patch
 
-from sparehash import cli_ops as ops, ipc
-from sparehash.__main__ import main
+from surplushash import cli_ops as ops, ipc
+from surplushash.__main__ import main
 
 
 class CliBasicTests(unittest.TestCase):
     def test_stack_when_root_uses_only_fixed_commands(self) -> None:
         # Given
         cases: tuple[tuple[Literal["start", "stop"], tuple[str, ...]], ...] = (
-            ("start", ("enable", "--now", "sparehash.service")),
-            ("stop", ("stop", "sparehash-xmrig.service", "sparehash.service")))
+            ("start", ("enable", "--now", "surplushash.service")),
+            ("stop", ("stop", "surplushash-xmrig.service", "surplushash.service")))
         for command, args in cases:
             runner = Mock(return_value=subprocess.CompletedProcess((), 0, "", ""))
             helpers = ops.Helpers(runner, lambda _name: "/usr/bin/systemctl")
@@ -55,7 +55,7 @@ class CliBasicTests(unittest.TestCase):
         if os.geteuid() == 0:
             self.skipTest("real nonroot subprocess requires nonroot test runner")
         # When
-        result = subprocess.run((sys.executable, "-m", "sparehash", "start"),
+        result = subprocess.run((sys.executable, "-m", "surplushash", "start"),
                                 capture_output=True, text=True, timeout=3, check=False)
         # Then
         self.assertEqual(result.returncode, 2)
@@ -83,7 +83,7 @@ class CliBasicTests(unittest.TestCase):
         with patch.dict(os.environ, {"PATH": "/hostile"}), patch.object(shutil, "which", return_value=None) as which:
             # When / Then
             with self.assertRaises(ops.OperationError):
-                ops.Helpers(runner).execute(("systemctl", "enable", "--now", "sparehash.service"))
+                ops.Helpers(runner).execute(("systemctl", "enable", "--now", "surplushash.service"))
             which.assert_called_once_with("systemctl", path="/usr/sbin:/usr/bin:/sbin:/bin:/usr/games")
             runner.assert_not_called()
 
@@ -153,8 +153,8 @@ class CliBasicTests(unittest.TestCase):
             code = ops.logs(follow, ops.Helpers(runner, lambda _name: "/usr/bin/journalctl"))
             # Then
             self.assertEqual(code, 0)
-            runner.assert_called_once_with(("/usr/bin/journalctl", "-u", "sparehash.service", "-u",
-                "sparehash-xmrig.service", "-n", "100") + (("--follow",) if follow else ()),
+            runner.assert_called_once_with(("/usr/bin/journalctl", "-u", "surplushash.service", "-u",
+                "surplushash-xmrig.service", "-n", "100") + (("--follow",) if follow else ()),
                 timeout=None if follow else 30.0, check=False, capture_output=False,
                 text=True, env=ops.ENV, shell=False)
 
@@ -180,9 +180,9 @@ class CliBasicTests(unittest.TestCase):
 
     def test_parser_when_units_paths_or_extra_arguments_supplied_rejects(self) -> None:
         # Given
-        for args in (("logs", "-u", "ssh"), ("start", "sparehash-xmrig.service"), ("resume", "--force")):
+        for args in (("logs", "-u", "ssh"), ("start", "surplushash-xmrig.service"), ("resume", "--force")):
             # When
-            result = subprocess.run((sys.executable, "-m", "sparehash", *args),
+            result = subprocess.run((sys.executable, "-m", "surplushash", *args),
                                     capture_output=True, text=True, timeout=3, check=False)
             # Then
             self.assertEqual(result.returncode, 2)
@@ -211,8 +211,8 @@ class CliBasicTests(unittest.TestCase):
                 worker.start()
                 try:
                     # When
-                    result = subprocess.run((sys.executable, "-m", "sparehash", "resume"),
-                        env={**os.environ, "SPAREHASH_RUN_DIR": str(root)}, capture_output=True,
+                    result = subprocess.run((sys.executable, "-m", "surplushash", "resume"),
+                        env={**os.environ, "SURPLUSHASH_RUN_DIR": str(root)}, capture_output=True,
                         text=True, timeout=3, check=False)
                 finally:
                     worker.join(4)
@@ -229,8 +229,8 @@ class CliBasicTests(unittest.TestCase):
             root = Path(temporary) / "run"
             root.mkdir(mode=0o700)
             # When
-            result = subprocess.run((sys.executable, "-m", "sparehash", "pause"),
-                env={**os.environ, "SPAREHASH_RUN_DIR": str(root)}, capture_output=True,
+            result = subprocess.run((sys.executable, "-m", "surplushash", "pause"),
+                env={**os.environ, "SURPLUSHASH_RUN_DIR": str(root)}, capture_output=True,
                 text=True, timeout=3, check=False)
             # Then
             self.assertEqual(result.returncode, 1)

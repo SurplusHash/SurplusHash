@@ -20,11 +20,11 @@ from unittest import mock
 
 import pytest
 
-from sparehash import config, deployment_spec, runtime
-from sparehash.controller import Controller
-from sparehash.controller_io import Job, Ports, SampleId
-from sparehash.runtime import Lifecycle
-from sparehash.state import BlockerState
+from surplushash import config, deployment_spec, runtime
+from surplushash.controller import Controller
+from surplushash.controller_io import Job, Ports, SampleId
+from surplushash.runtime import Lifecycle
+from surplushash.state import BlockerState
 
 REPOSITORY = Path(__file__).resolve().parents[1]
 
@@ -52,10 +52,10 @@ def _ports(root: Path) -> Ports:
 
 
 def _provision(root: Path) -> Path:
-    (root / "sparehash").mkdir(parents=True, exist_ok=True)
+    (root / "surplushash").mkdir(parents=True, exist_ok=True)
     (root / "systemd").mkdir(parents=True, exist_ok=True)
-    _ = (root / "sparehash" / "runtime.py").write_text("# payload\n", encoding="utf-8")
-    _ = (root / "systemd" / "sparehash.service").write_text("[Service]\n", encoding="utf-8")
+    _ = (root / "surplushash" / "runtime.py").write_text("# payload\n", encoding="utf-8")
+    _ = (root / "systemd" / "surplushash.service").write_text("[Service]\n", encoding="utf-8")
     return root
 
 
@@ -78,7 +78,7 @@ def test_accepts_noninteractive_provisioning(tmp_path: Path) -> None:
     root = _provision(tmp_path)
     spec = _spec(root)
     state = BlockerState(state_path_override=tmp_path / "state.json")
-    with mock.patch("sparehash.install_manifest.locked_store",
+    with mock.patch("surplushash.install_manifest.locked_store",
                     side_effect=AssertionError("installer mutation attempted")) as locked:
         owner = runtime.initialize(state, _ports(tmp_path), deployment_spec=spec, cfg=cfg, root=root)
     locked.assert_not_called()
@@ -105,20 +105,20 @@ def test_refuses_hostile_paths_or_deployment_drift(tmp_path: Path) -> None:
     override = tmp_path / "explicit-state.json"
     script = (
         "import os, sys\n"
-        "import sparehash.runtime\n"
+        "import surplushash.runtime\n"
         "from pathlib import Path\n"
-        "from sparehash.state import BlockerState\n"
-        "assert 'sparehash.install_manifest' not in sys.modules\n"
-        "assert 'sparehash.install_xmrig' not in sys.modules\n"
-        "assert 'sparehash.wizard' not in sys.modules\n"
-        "assert 'sparehash.install' not in sys.modules\n"
+        "from surplushash.state import BlockerState\n"
+        "assert 'surplushash.install_manifest' not in sys.modules\n"
+        "assert 'surplushash.install_xmrig' not in sys.modules\n"
+        "assert 'surplushash.wizard' not in sys.modules\n"
+        "assert 'surplushash.install' not in sys.modules\n"
         "state = BlockerState(state_path_override=Path(os.environ['TASK18_OVERRIDE']))\n"
         "state.set('manual', 'hostile', 'hostile')\n"
         "assert Path(os.environ['TASK18_OVERRIDE']).exists()\n"
-        "assert not Path(os.environ['SPAREHASH_STATE_FILE']).exists()\n"
+        "assert not Path(os.environ['SURPLUSHASH_STATE_FILE']).exists()\n"
     )
     environment = dict(os.environ)
-    environment.update(SPAREHASH_STATE_FILE=str(hostile / "state.json"),
+    environment.update(SURPLUSHASH_STATE_FILE=str(hostile / "state.json"),
                        TASK18_OVERRIDE=str(override),
                        PYTHONPATH=str(hostile))
     result = subprocess.run([sys.executable, "-c", script], cwd=str(REPOSITORY), env=environment,
@@ -131,7 +131,7 @@ def test_refuses_hostile_paths_or_deployment_drift(tmp_path: Path) -> None:
 def test_state_path_override_used(tmp_path: Path) -> None:
     override = tmp_path / "state.json"
     hostile = tmp_path / "hostile-state.json"
-    with mock.patch.dict(os.environ, {"SPAREHASH_STATE_FILE": str(hostile)}, clear=False):
+    with mock.patch.dict(os.environ, {"SURPLUSHASH_STATE_FILE": str(hostile)}, clear=False):
         state = BlockerState(state_path_override=override)
         _ = runtime.initialize(state, _ports(tmp_path))
         _ = state.set("manual", "operator pause", "test")
@@ -143,13 +143,13 @@ def test_state_path_override_used(tmp_path: Path) -> None:
 def test_runtime_entry_scrubs_hostile_environment() -> None:
     """Runtime refuses hostile environment variables and path overrides (task-16 contract)."""
     import inspect
-    from sparehash import config, runtime
+    from surplushash import config, runtime
 
     config_source = inspect.getsource(config.load)
-    assert "SPAREHASH_CONFIG" not in config_source
+    assert "SURPLUSHASH_CONFIG" not in config_source
 
     run_source = inspect.getsource(runtime.run)
-    assert "SPAREHASH_RUN_DIR" in run_source
-    assert "SPAREHASH_HWMON_ROOT" in run_source
-    assert "SPAREHASH_STATE_FILE" in run_source
+    assert "SURPLUSHASH_RUN_DIR" in run_source
+    assert "SURPLUSHASH_HWMON_ROOT" in run_source
+    assert "SURPLUSHASH_STATE_FILE" in run_source
     assert "os.environ.pop" in run_source

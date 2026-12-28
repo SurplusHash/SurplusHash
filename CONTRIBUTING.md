@@ -1,12 +1,12 @@
-# Contributing to SpareHash
+# Contributing to SurplusHash
 
-Thank you for considering a contribution. SpareHash is licensed under the
+Thank you for considering a contribution. SurplusHash is licensed under the
 GNU General Public License v3.0 (GPLv3). By contributing, you agree to license
 your work under the same license.
 
 ## Development setup
 
-SpareHash requires Python 3.11 or newer. urllib3 is the sole runtime
+SurplusHash requires Python 3.11 or newer. urllib3 is the sole runtime
 dependency and is used by the optional external policy provider. Hypothesis
 is used only for development tests.
 
@@ -34,7 +34,7 @@ README inventory checker:
 Type checking (required; CI runs mypy):
 
 ```bash
-.venv/bin/mypy sparehash
+.venv/bin/mypy surplushash
 ```
 
 Build the wheel and source distribution (also required in CI):
@@ -57,7 +57,7 @@ them, it must be discussed explicitly in the issue or pull request.
 - **No MSR/kernel/firewall changes in v0.2.**
 - **Localhost-only XMRig API.**
 - **Receipt-authoritative install/uninstall.** Files, units, and identities are
-  removed only if the install ledger records them as created by SpareHash.
+  removed only if the install ledger records them as created by SurplusHash.
 
 ## Code conventions
 
@@ -104,7 +104,7 @@ support matrix and `qa/README.md` for destructive-suite invocation.
 
 ## Experimental release preparation
 
-The native bundle contains `sparehash/runtime-deps.zip`, generated outside the
+The native bundle contains `surplushash/runtime-deps.zip`, generated outside the
 source tree from the locked production wheels. uv exports the locked graph;
 wheel hashes are checked before offline installation into the ZIP. Development
 dependencies are excluded and third-party source is not committed. Only pure
@@ -113,7 +113,7 @@ rejected. Update dependencies through the usual pyproject/uv.lock workflow and
 build and sign a complete new bundle. Installed machines need no Python package
 manager or dependency downloads.
 
-`sparehash/__init__.py` is the sole version source; Hatch metadata derives from it.
+`surplushash/__init__.py` is the sole version source; Hatch metadata derives from it.
 From a clean exact release tag, the maintainer uses the existing Nitrokey only:
 
 ```sh
@@ -143,3 +143,10 @@ or production signing is implied by passing tests.
 ## Questions?
 
 Open a discussion issue. For security questions, see `SECURITY.md`.
+
+SurplusHash is developed at https://github.com/SurplusHash/SurplusHash. The
+`surplushash` package and CLI use `/etc/surplushash` and `/var/lib/surplushash`;
+the systemd units are `surplushash.service` and `surplushash-xmrig.service`.
+Before a fresh 0.4.0 installation, uninstall any previous SpareHash installation
+using its original uninstall mechanism. Native artifacts are
+`surplushash-0.4.0-bundle-v2.tar.gz` and its `.asc` signature.

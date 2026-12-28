@@ -16,14 +16,14 @@ def test_release_smoke_refuses_when_disposable_vm_opt_in_missing(tmp_path: Path)
     script = Path(__file__).resolve().parents[1] / "qa/qa_release_smoke.sh"
     evidence = tmp_path / "evidence"
     environment = {key: value for key, value in os.environ.items()
-                   if key != "SPAREHASH_QA_DISPOSABLE_VM"}
+                   if key != "SURPLUSHASH_QA_DISPOSABLE_VM"}
     environment["EVIDENCE_DIR"] = str(evidence)
     # When
     result = subprocess.run(["bash", str(script)], env=environment,
                             capture_output=True, text=True, timeout=5, check=False)
     # Then
     assert result.returncode != 0
-    assert "SPAREHASH_QA_DISPOSABLE_VM=YES" in result.stderr
+    assert "SURPLUSHASH_QA_DISPOSABLE_VM=YES" in result.stderr
     assert not evidence.exists()
 
 
@@ -35,7 +35,7 @@ def test_release_smoke_refuses_before_evidence_or_host_effects(tmp_path: Path, e
     script = Path(__file__).resolve().parents[1] / "qa/qa_release_smoke.sh"
     evidence = tmp_path / "must-not-exist"
     result = subprocess.run(["bash", str(script), "--evidence", str(evidence), *extra],
-                            env={**os.environ, "SPAREHASH_QA_DISPOSABLE_VM": "YES"},
+                            env={**os.environ, "SURPLUSHASH_QA_DISPOSABLE_VM": "YES"},
                             capture_output=True, text=True, timeout=5)
     assert result.returncode != 0 and needle in result.stderr
     assert not evidence.exists()
@@ -53,12 +53,12 @@ def test_source_digest_is_deterministic_and_detects_modified_payload(tmp_path: P
     assert result.returncode == 0 and result.stdout.strip() == digest
     # A source inventory is the identity, not an unverified candidate.sha label.
     import shutil
-    for name in ("sparehash", "systemd", "qa"):
+    for name in ("surplushash", "systemd", "qa"):
         shutil.copytree(source / name, tmp_path / name, ignore=shutil.ignore_patterns("__pycache__"))
     for name in ("LICENSE", "THIRD_PARTY_NOTICES.md", "install.sh", "pyproject.toml"):
         shutil.copyfile(source / name, tmp_path / name)
     assert module.source_sha256(tmp_path) == digest
-    with (tmp_path / "sparehash/gaming_scan.py").open("a") as stream:
+    with (tmp_path / "surplushash/gaming_scan.py").open("a") as stream:
         stream.write("\n# changed fixture\n")
     assert module.source_sha256(tmp_path) != digest
 
@@ -70,7 +70,7 @@ def test_wrapper_does_not_execute_helpers_from_caller_path(tmp_path: Path) -> No
     helper.write_text(f"#!/bin/sh\nprintf ran > '{marker}'\n")
     helper.chmod(0o755)
     result = subprocess.run(["/bin/bash", str(script)],
-                            env={"PATH": str(tmp_path), "SPAREHASH_QA_DISPOSABLE_VM": "YES"},
+                            env={"PATH": str(tmp_path), "SURPLUSHASH_QA_DISPOSABLE_VM": "YES"},
                             capture_output=True, text=True, timeout=5)
     assert result.returncode == 2 and "--yes" in result.stderr
     assert not marker.exists()

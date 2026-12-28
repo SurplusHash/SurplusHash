@@ -406,10 +406,10 @@ def test_entrypoint_refuses_before_effects(tmp_path: Path, opt_in: bool) -> None
     _ = tripwire.write_text(f"#!/bin/sh\nprintf mutation > '{sentinel}'\n")
     tripwire.chmod(0o755)
     environment = {key: value for key, value in os.environ.items()
-                   if key != "SPAREHASH_QA_DISPOSABLE_VM"}
+                   if key != "SURPLUSHASH_QA_DISPOSABLE_VM"}
     environment.update(PATH=f"{tmp_path}:/usr/bin:/bin", EVIDENCE_DIR=str(tmp_path / "evidence"))
     if opt_in:
-        environment["SPAREHASH_QA_DISPOSABLE_VM"] = "YES"
+        environment["SURPLUSHASH_QA_DISPOSABLE_VM"] = "YES"
     # When
     result = subprocess.run(["bash", "qa/qa_atomic_probe.sh", "--environment-manifest",
                              str(tmp_path / "absent.json")], env=environment,

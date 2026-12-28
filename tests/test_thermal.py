@@ -7,7 +7,7 @@ from typing import final
 import unittest
 from unittest.mock import patch
 
-from sparehash import thermal
+from surplushash import thermal
 
 
 @final
@@ -87,7 +87,7 @@ class ThermalTests(unittest.TestCase):
     def test_override_when_no_root_argument(self) -> None:
         # Given
         sensor = self.sensor()
-        with patch.dict("os.environ", {"SPAREHASH_HWMON_ROOT": str(self.root)}):
+        with patch.dict("os.environ", {"SURPLUSHASH_HWMON_ROOT": str(self.root)}):
             # When
             result = thermal.find_sensor()
         # Then

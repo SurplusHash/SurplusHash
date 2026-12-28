@@ -2,9 +2,9 @@
 
 ## Steam reaper / best-effort detection
 
-With `gaming.enabled=true` (the default), SpareHash scans `/proc` for Steam
+With `gaming.enabled=true` (the default), SurplusHash scans `/proc` for Steam
 reaper launch arguments containing `SteamLaunch` and any numeric `AppId=`.
-`sparehash/gaming_scan.py` adapts Lutris's pinned implementation under
+`surplushash/gaming_scan.py` adapts Lutris's pinned implementation under
 GPL-3.0-or-later; see [third-party notices](../THIRD_PARTY_NOTICES.md).
 There is no Lutris runtime dependency, App ID list or per-game configuration.
 No Steam client, GameMode package, session bus or user log is needed at setup.
@@ -39,7 +39,7 @@ including queued stop work. This is **not zero game-start overlap**. See the
 and their limits, not a guarantee on arbitrary workloads.
 
 Battery, thermal, manual pause and lifecycle protections remain independent.
-A clear gaming scan cannot bypass any of them. `sparehash resume` clears only
+A clear gaming scan cannot bypass any of them. `surplushash resume` clears only
 manual pause, not gaming or another safety hold.
 
 ## Configuration and migration
@@ -108,7 +108,7 @@ never weaken another blocker to make a diagnostic disappear.
 The former Steam-log replay manager, session-completeness guard and evidence
 reducer were retired in S2 after caller audit and verified preservation. Their
 research is preserved outside the shipped project and in
-[the pre-consolidation Git history](https://github.com/barrelful/sparehash/tree/af7f2cf/docs/development).
+[the pre-consolidation Git history](https://github.com/SurplusHash/SurplusHash/tree/af7f2cf/docs/development).
 The current [consolidation report](development/v020-review-consolidation.md)
 records its disposition; the experiments are not alternative production paths.
 Historical FULL/admission requirements and `NO_DEPENDABLE_ROUTE` conclusions

@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from sparehash.host import HostFacts
+from surplushash.host import HostFacts
 
 
 @pytest.mark.parametrize(

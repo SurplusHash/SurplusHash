@@ -11,8 +11,8 @@ from threading import Event
 from typing import final
 from unittest.mock import patch
 
-from sparehash.controller_io import Observation, SampleId
-from sparehash.power import Evidence, Helpers, PowerMonitor, PowerSample, read_sysfs
+from surplushash.controller_io import Observation, SampleId
+from surplushash.power import Evidence, Helpers, PowerMonitor, PowerSample, read_sysfs
 from tests.power_maintenance import MaintenanceTests as MaintenanceTests
 
 
@@ -321,8 +321,8 @@ class PowerTests(unittest.TestCase):
         # Given
         helper = Helpers()
         self.addCleanup(helper.close)
-        with patch("sparehash.power.shutil.which", return_value="/usr/bin/gdbus"), patch(
-                "sparehash.power.subprocess.run", side_effect=subprocess.TimeoutExpired("fixture", 2)):
+        with patch("surplushash.power.shutil.which", return_value="/usr/bin/gdbus"), patch(
+                "surplushash.power.subprocess.run", side_effect=subprocess.TimeoutExpired("fixture", 2)):
             # When
             result = helper.query().result(timeout=1)
             # Then

@@ -8,9 +8,9 @@ from unittest.mock import patch
 
 import pytest
 
-from sparehash import config
-from sparehash.controller import Controller
-from sparehash.controller_io import (
+from surplushash import config
+from surplushash.controller import Controller
+from surplushash.controller_io import (
     Action,
     Completion,
     Generation,
@@ -21,11 +21,11 @@ from sparehash.controller_io import (
     Ports,
     SampleId,
 )
-from sparehash.gaming_scan import ScanResult
-from sparehash.hugepages import LeaseManager
-from sparehash.runtime import Providers
-from sparehash.runtime_jobs import Jobs
-from sparehash.state import BlockerState
+from surplushash.gaming_scan import ScanResult
+from surplushash.hugepages import LeaseManager
+from surplushash.runtime import Providers
+from surplushash.runtime_jobs import Jobs
+from surplushash.state import BlockerState
 from tests.controller_fixtures import FakePorts
 
 
@@ -167,7 +167,7 @@ def test_jobs_rejects_start_after_stop_requested() -> None:
         start = Job(Action.START, Operation(Generation(1), Mode.MINE), 5.0, 0.0)
         jobs.stop_requested_at = 1.0
         # When the queued START is dispatched
-        with patch("sparehash.runtime_jobs.publish") as publish_mock, patch("sparehash.runtime_jobs.checked") as checked_mock:
+        with patch("surplushash.runtime_jobs.publish") as publish_mock, patch("surplushash.runtime_jobs.checked") as checked_mock:
             jobs.perform(start, jobs.epoch)
         # Then it is refused before publication, reservation or systemctl start
         publish_mock.assert_not_called()
@@ -184,8 +184,8 @@ def test_jobs_dates_proof_separately_from_cleanup() -> None:
     jobs = Jobs(config.Config(), lambda thunk: thunk(), clock=lambda: next(moments))
     jobs.finish = enqueued.append
     try:
-        with patch("sparehash.runtime_jobs.checked", return_value=""), patch(
-            "sparehash.runtime_jobs.empty", return_value=True
+        with patch("surplushash.runtime_jobs.checked", return_value=""), patch(
+            "surplushash.runtime_jobs.empty", return_value=True
         ), patch.object(LeaseManager, "cleanup") as cleanup_mock:
             # When a STOP proves the recursive cgroup empty
             jobs.perform(Job(Action.STOP, Operation(Generation(1), Mode.MINE), 5.0, 0.0), jobs.epoch)
@@ -205,8 +205,8 @@ def test_jobs_dates_proof_separately_from_cleanup() -> None:
 def test_providers_gaming_path_fails_closed_on_scan_failure() -> None:
     # Given a scanner that fails, not a successful scan with no matches.
     events: list[tuple[str, int]] = []
-    with patch("sparehash.runtime.power.PowerMonitor"), patch(
-        "sparehash.runtime.thermal.find_sensor", return_value=None
+    with patch("surplushash.runtime.power.PowerMonitor"), patch(
+        "surplushash.runtime.thermal.find_sensor", return_value=None
     ):
         def failed_scan() -> ScanResult:
             raise OSError("synthetic fault")
@@ -227,8 +227,8 @@ def test_providers_gaming_path_fails_closed_on_scan_failure() -> None:
 def test_providers_disabled_gaming_is_inert() -> None:
     # Given gaming protection is disabled
     events: list[tuple[str, int]] = []
-    with patch("sparehash.runtime.power.PowerMonitor"), patch(
-        "sparehash.runtime.thermal.find_sensor", return_value=None
+    with patch("surplushash.runtime.power.PowerMonitor"), patch(
+        "surplushash.runtime.thermal.find_sensor", return_value=None
     ):
         provider = Providers(config.Config(gaming=config.Gaming(enabled=False)), lambda action: action(),
                              gaming_sink=lambda result, epoch: events.append((result.decision, epoch)))
@@ -256,9 +256,9 @@ def test_optional_steam_is_evaluated_on_gaming_worker() -> None:
         events.append(result.decision)
         called.set()
 
-    with patch("sparehash.runtime.power.PowerMonitor"), patch(
-        "sparehash.runtime.thermal.find_sensor", return_value=None,
-    ), patch("sparehash.runtime.time.monotonic", return_value=100.0):
+    with patch("surplushash.runtime.power.PowerMonitor"), patch(
+        "surplushash.runtime.thermal.find_sensor", return_value=None,
+    ), patch("surplushash.runtime.time.monotonic", return_value=100.0):
         provider = Providers(config.Config(), lambda action: action(),
                              gaming_scan=scan, gaming_sink=deliver)
         try:

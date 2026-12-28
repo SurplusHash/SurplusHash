@@ -8,13 +8,13 @@ from unittest.mock import patch
 
 import pytest
 
-from sparehash import config, gaming_scan
-from sparehash.controller import Controller
-from sparehash.controller_io import Action, Completion, Generation, Observation, Ports
-from sparehash.gaming_scan import ScanResult, scan_steam_games
-from sparehash.ipc import Command, Verb
-from sparehash.runtime import Providers
-from sparehash.state import BlockerState
+from surplushash import config, gaming_scan
+from surplushash.controller import Controller
+from surplushash.controller_io import Action, Completion, Generation, Observation, Ports
+from surplushash.gaming_scan import ScanResult, scan_steam_games
+from surplushash.ipc import Command, Verb
+from surplushash.runtime import Providers
+from surplushash.state import BlockerState
 from tests.controller_fixtures import ROOT, FakePorts
 
 
@@ -126,7 +126,7 @@ def test_runtime_desktop_game_exit_and_restart_dwell(procfs: Path, tmp_path: Pat
     owner = Controller(BlockerState(tmp_path / "state", io.clock, 5),
                        Ports(io, io, io, io.clock), gaming_enabled=True)
     proc(procfs, 11, b"ordinary-desktop\0")  # No session emptiness prerequisite.
-    with patch("sparehash.runtime.power.PowerMonitor"), patch("sparehash.runtime.thermal.find_sensor", return_value=None):
+    with patch("surplushash.runtime.power.PowerMonitor"), patch("surplushash.runtime.thermal.find_sensor", return_value=None):
         provider = Providers(config.Config(), lambda action: action(),
                              gaming_scan=lambda: scan_steam_games(procfs, clock=io.clock),
                              gaming_sink=lambda result, epoch: owner.gaming_sample(result, Generation(epoch)))
@@ -265,7 +265,7 @@ def test_hung_worker_does_not_queue_scans_or_freshen_clearance(tmp_path: Path) -
         results.append((result, epoch))
         delivered.set()
 
-    with patch("sparehash.runtime.power.PowerMonitor"), patch("sparehash.runtime.thermal.find_sensor", return_value=None):
+    with patch("surplushash.runtime.power.PowerMonitor"), patch("surplushash.runtime.thermal.find_sensor", return_value=None):
         provider = Providers(config.Config(), lambda action: action(), gaming_scan=stuck, gaming_sink=sink)
         try:
             provider.request_gaming(int(owner.generation))
@@ -288,17 +288,17 @@ def test_hung_worker_does_not_queue_scans_or_freshen_clearance(tmp_path: Path) -
 
 
 def test_public_status_reports_best_effort_not_mining_permission() -> None:
-    from sparehash import status
-    from sparehash.power import Evidence
+    from surplushash import status
+    from surplushash.power import Evidence
     from tests.test_status import PowerHelper
 
     detection = {"detector": "steam-reaper", "best_effort": True, "enabled": True,
                  "state": "not_detected", "reason": "ok"}
     raw = {"ok": True, "ready": True, "running": False,
            "reasons": {"manual": "manual pause"}, "gaming_detection": detection}
-    with patch("sparehash.status.read_sysfs", return_value=(Evidence(False, 0), Evidence(False, 0), None, None)), patch(
-        "sparehash.status.Helpers", PowerHelper,
-    ), patch("sparehash.status.find_sensor", return_value=None), patch("sparehash.status.load", return_value=config.Config()):
+    with patch("surplushash.status.read_sysfs", return_value=(Evidence(False, 0), Evidence(False, 0), None, None)), patch(
+        "surplushash.status.Helpers", PowerHelper,
+    ), patch("surplushash.status.find_sensor", return_value=None), patch("surplushash.status.load", return_value=config.Config()):
         snapshot = status.LiveProvider(controller_reader=lambda: raw, resolver=lambda _: True).snapshot()
     assert snapshot.gaming_detection == detection
     assert snapshot.coverage_tier == "BEST_EFFORT"

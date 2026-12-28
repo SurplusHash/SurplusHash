@@ -11,9 +11,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from sparehash import config, install, ipc, systemd, xmrig_config
-from sparehash.deployment import Tree
-from sparehash.sysdetect import Capabilities
+from surplushash import config, install, ipc, systemd, xmrig_config
+from surplushash.deployment import Tree
+from surplushash.sysdetect import Capabilities
 
 
 def capabilities() -> Capabilities:
@@ -28,7 +28,7 @@ class InstallFixture(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
         self.tree = Tree(self.root, os.getuid())
-        for name in ("etc/systemd/system", "var/lib", "opt/sparehash/src", "usr/local/bin"):
+        for name in ("etc/systemd/system", "var/lib", "opt/surplushash/src", "usr/local/bin"):
             (self.root / name).mkdir(parents=True, mode=0o755)
         for path in self.root.rglob("*"):
             if path.is_dir():
@@ -47,7 +47,7 @@ class InstallFixture(unittest.TestCase):
         if argv[1] == "start":
             self.active = True
         if argv[1] == "is-enabled":
-            return "static" if argv[2] == "sparehash-xmrig.service" else "enabled" if self.enabled else "disabled"
+            return "static" if argv[2] == "surplushash-xmrig.service" else "enabled" if self.enabled else "disabled"
         return ""
 
     def command(self, argv: tuple[str, ...], timeout: float = 10) -> subprocess.CompletedProcess[str]:
@@ -71,9 +71,9 @@ class InstallFixture(unittest.TestCase):
         def choose(cfg: config.Config, caps: Capabilities, consent: bool) -> config.Config:
             _ = caps, consent
             return cfg
-        with (mock.patch("sparehash.install.pwd.getpwnam", return_value=account),
-              mock.patch("sparehash.install.grp.getgrnam", side_effect=group),
-              mock.patch("sparehash.install.os.fchown", side_effect=chown),
+        with (mock.patch("surplushash.install.pwd.getpwnam", return_value=account),
+              mock.patch("surplushash.install.grp.getgrnam", side_effect=group),
+              mock.patch("surplushash.install.os.fchown", side_effect=chown),
               mock.patch.object(install, "choose", side_effect=choose),
               mock.patch.object(install, "isolated", return_value=(0, "XMRig 6.26.0")),
               mock.patch.object(systemd, "verify_units", return_value="", side_effect=verify_error),

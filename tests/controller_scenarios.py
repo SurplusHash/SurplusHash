@@ -4,11 +4,11 @@ from dataclasses import replace
 from typing import final
 from unittest.mock import patch
 
-from sparehash.__main__ import main
-from sparehash.controller import Controller
-from sparehash.controller_io import Action, Completion, LifecycleBusy, Mode, SampleId
-from sparehash.ipc import Command, DebugCommand, Verb
-from sparehash.state import BlockerState
+from surplushash.__main__ import main
+from surplushash.controller import Controller
+from surplushash.controller_io import Action, Completion, LifecycleBusy, Mode, SampleId
+from surplushash.ipc import Command, DebugCommand, Verb
+from surplushash.state import BlockerState
 
 from tests.controller_fixtures import ControllerFixture, ROOT
 
@@ -224,7 +224,7 @@ class ControllerScenarios(ControllerFixture):
     def test_execcondition_when_reply_is_not_literal_true_denies(self) -> None:
         # Given / When / Then
         for reply, expected in (({"ok": True}, 0), ({"ok": 1}, 1), ({"ok": False}, 1), ({}, 1)):
-            with patch("sparehash.controller_io.call", return_value=reply):
+            with patch("surplushash.controller_io.call", return_value=reply):
                 self.assertEqual(main(["__authorize_miner__"], geteuid=lambda: 0), expected)
 
     def test_shutdown_when_start_is_pending_denies_and_stops(self) -> None:

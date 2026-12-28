@@ -9,9 +9,9 @@ from pathlib import Path
 from typing import final
 from unittest import mock
 
-from sparehash import xmrig_detect as detect
-from sparehash import xmrig_paths as paths
-from sparehash.xmrig_manifest import format_manifest
+from surplushash import xmrig_detect as detect
+from surplushash import xmrig_paths as paths
+from surplushash.xmrig_manifest import format_manifest
 from tests.test_xmrig_manifest import manifest_fixture
 
 
@@ -30,9 +30,9 @@ class XmrigCurrentTests(unittest.TestCase):
         self.current = self.trust.managed_root / "current"
         self.current.symlink_to(self.binary.parent.name)
         self.candidate = self.current / "xmrig"
-        self.marker = self.trust.managed_root / ".sparehash-managed"
+        self.marker = self.trust.managed_root / ".surplushash-managed"
         _ = self.marker.write_text("/opt/xmrig", encoding="utf-8")
-        self.manifest = self.root / "var/lib/sparehash/install-manifest.json"
+        self.manifest = self.root / "var/lib/surplushash/install-manifest.json"
         self.manifest.parent.mkdir(parents=True, mode=0o755)
         for directory in (self.root / "opt", self.trust.managed_root,
                           self.root / "var", self.root / "var/lib", self.manifest.parent):
@@ -74,7 +74,7 @@ class XmrigCurrentTests(unittest.TestCase):
         installs = self._detect()
         # Then: the injected probe sees copied bytes, never the candidate executable.
         self.assertEqual(self.observed, [self.original])
-        self.assertEqual(installs[0], detect.Install(self.candidate, (6, 26, 0), detect.ManagedBy.SPAREHASH, True, False))
+        self.assertEqual(installs[0], detect.Install(self.candidate, (6, 26, 0), detect.ManagedBy.SURPLUSHASH, True, False))
         self.assertEqual(detect.classify(installs, consent=True).recommendation, detect.Recommendation.USE_EXISTING)
 
     def test_current_is_verified_when_extended_manifest_records_the_target(self) -> None:
@@ -173,7 +173,7 @@ class XmrigCurrentTests(unittest.TestCase):
             return descriptor
 
         # When
-        with mock.patch("sparehash.xmrig_paths.os.open", side_effect=swapping_open):
+        with mock.patch("surplushash.xmrig_paths.os.open", side_effect=swapping_open):
             installs = self._detect()
         # Then
         self._assert_unverified(installs)

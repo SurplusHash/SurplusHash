@@ -1,5 +1,5 @@
 name: Bug report
-description: Report a problem with SpareHash
+description: Report a problem with SurplusHash
 title: "[bug] "
 labels: ["bug"]
 body:
@@ -11,7 +11,7 @@ body:
   - type: input
     id: version
     attributes:
-      label: SpareHash version or commit
+      label: SurplusHash version or commit
       placeholder: e.g., v0.1.0 or commit hash
     validations:
       required: true
@@ -49,8 +49,8 @@ body:
       label: Relevant logs or status output
       render: text
       placeholder: |
-        sparehash status --json
-        journalctl -u sparehash.service -n 100
+        surplushash status --json
+        journalctl -u surplushash.service -n 100
   - type: checkboxes
     id: terms
     attributes:

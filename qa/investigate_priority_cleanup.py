@@ -64,14 +64,14 @@ class Investigation(Smoke):
 
     def snapshot(self, label: str) -> dict:
         row = {}
-        for unit in ("sparehash.service", "sparehash-xmrig.service", "qa-priority-contender.service"):
+        for unit in ("surplushash.service", "surplushash-xmrig.service", "qa-priority-contender.service"):
             output = self.run(["systemctl", "show", unit])
             fields = dict(line.split("=", 1) for line in output.splitlines() if "=" in line)
             row[unit] = fields
             group = fields.get("ControlGroup", "")
             if group and group != "/":
                 fields["kernel"] = self.cgroup(Path("/sys/fs/cgroup") / group.lstrip("/"))
-        for name in ("sparehash", "sparehash-miner"):
+        for name in ("surplushash", "surplushash-miner"):
             directory = Path("/run") / name
             if directory.exists():
                 info = directory.stat()
@@ -79,8 +79,8 @@ class Investigation(Smoke):
                 self.run(["ls", "-aldZ", str(directory)])
                 self.run(["ls", "-alZ", str(directory)])
         row["hugepages"] = self.read(Path("/sys/kernel/mm/hugepages/hugepages-2048kB/nr_hugepages"))
-        row["lease_exists"] = Path("/var/lib/sparehash/hugepages.json").exists()
-        row["operation_exists"] = Path("/run/sparehash-miner/private/operation.json").exists()
+        row["lease_exists"] = Path("/var/lib/surplushash/hugepages.json").exists()
+        row["operation_exists"] = Path("/run/surplushash-miner/private/operation.json").exists()
         (self.evidence / (label + ".json")).write_text(json.dumps(row, indent=2))
         return row
 
@@ -95,8 +95,8 @@ class Investigation(Smoke):
         return row
 
     def capabilities(self) -> None:
-        from sparehash import systemd
-        from sparehash.sysdetect import Capabilities
+        from surplushash import systemd
+        from surplushash.sysdetect import Capabilities
 
         root = Path("/sys/fs/cgroup")
         self.result["kernel"] = self.run(["uname", "-r"]).strip()
@@ -119,7 +119,7 @@ class Investigation(Smoke):
                                                    "detected": self.result["detected_idle"]})
 
     def contention(self) -> None:
-        self.run(["systemctl", "stop", "sparehash.service"])
+        self.run(["systemctl", "stop", "surplushash.service"])
         assert self.empty()
         self.result["contention"] = []
         unit = "qa-priority-contender.service"
@@ -182,34 +182,34 @@ class Investigation(Smoke):
                 self.run(["systemctl", "stop", unit])
 
     def cleanup_diagnostics(self) -> None:
-        from sparehash import config
+        from surplushash import config
 
-        self.run(["systemctl", "stop", "sparehash.service"])
-        self.run(["systemctl", "reset-failed", "sparehash.service"])
+        self.run(["systemctl", "stop", "surplushash.service"])
+        self.run(["systemctl", "reset-failed", "surplushash.service"])
         config.save(replace(config.load(), hugepages=config.Hugepages(enabled=True, pages=32)))
         self.drop.parent.mkdir()
         self.drop.write_text("[Service]\nRestart=no\n")
         self.run(["systemctl", "daemon-reload"])
-        self.run(["systemctl", "cat", "sparehash.service"])
-        self.run(["systemctl", "start", "sparehash.service"])
+        self.run(["systemctl", "cat", "surplushash.service"])
+        self.run(["systemctl", "start", "surplushash.service"])
         self.wait(lambda r: r.get("running"))
         before = self.snapshot("before-kill")
         assert int(before["hugepages"]) == 32
-        pid = int(self.prop("sparehash.service", "MainPID"))
+        pid = int(self.prop("surplushash.service", "MainPID"))
         self.run(["cat", f"/proc/{pid}/mountinfo"])
         self.run(["cat", f"/proc/{pid}/attr/current"])
-        self.run(["systemctl", "kill", "--kill-whom=main", "--signal=SIGKILL", "sparehash.service"])
+        self.run(["systemctl", "kill", "--kill-whom=main", "--signal=SIGKILL", "surplushash.service"])
         deadline = time.monotonic() + 15
-        while self.prop("sparehash.service", "ActiveState") in ("active", "deactivating") and time.monotonic() < deadline:
+        while self.prop("surplushash.service", "ActiveState") in ("active", "deactivating") and time.monotonic() < deadline:
             time.sleep(.1)
         assert self.empty()
         self.snapshot("after-kill")
-        self.run(["journalctl", "-b", "-u", "sparehash.service", "--no-pager"])
+        self.run(["journalctl", "-b", "-u", "surplushash.service", "--no-pager"])
         self.run(["journalctl", "-b", "_TRANSPORT=audit", "--no-pager", "-n", "100"])
         self.run(["journalctl", "-b", "_PID=1", "--no-pager", "-n", "150"])
         if Path("/var/log/audit/audit.log").exists():
             self.run(["tail", "-n", "100", "/var/log/audit/audit.log"])
-        self.run(["/usr/local/bin/sparehash", "__cleanup__"])
+        self.run(["/usr/local/bin/surplushash", "__cleanup__"])
         recovered = self.snapshot("after-trusted-recovery")
         assert int(recovered["hugepages"]) == 0 and not recovered["lease_exists"]
         self.check("existing_trusted_cleanup_recovers_abnormal_lease")
@@ -225,7 +225,7 @@ def main() -> None:
     guard(args.source_sha256)
     if args.evidence.parent != Path("/var/tmp") or args.evidence.exists():
         parser.error("fresh evidence directly under /var/tmp required")
-    for path in ("/usr/local/bin/xmrig", "/usr/local/bin/sparehash", "/etc/sparehash", "/opt/sparehash"):
+    for path in ("/usr/local/bin/xmrig", "/usr/local/bin/surplushash", "/etc/surplushash", "/opt/surplushash"):
         if os.path.lexists(path):
             parser.error("fresh disposable required")
     probe = Investigation(args.evidence, args.source_sha256)
