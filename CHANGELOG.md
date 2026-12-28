@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Release publication retains the draft release ID and retries delayed GitHub metadata before verifying and publishing the signed assets.
+- Release publication retains the draft release ID, uploads assets to the validated GitHub upload endpoint, and retries delayed metadata before verifying and publishing the signed assets.
 - The signed bundle-v2 update format remains compatible with existing SurplusHash 0.4.0 installations.
 
 ## [0.4.0] - 2026-12-06
@@ -202,7 +202,8 @@ migration from earlier releases. See [release notes](docs/release-0.4.0.md).
 
 - This is an experimental first release. See `README.md` for v1 limitations.
 
-[Unreleased]: https://github.com/SurplusHash/SurplusHash/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/SurplusHash/SurplusHash/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/SurplusHash/SurplusHash/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/SurplusHash/SurplusHash/compare/v0.3.0...v0.4.0
 [0.2.1]: https://github.com/SurplusHash/SurplusHash/releases/tag/v0.2.1
 [0.2.0]: https://github.com/SurplusHash/SurplusHash/releases/tag/v0.2.0
