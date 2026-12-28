@@ -16,9 +16,12 @@ from surplushash.update_record import BACKUP, JOURNAL, STAGE_PREFIX, load, save
 from surplushash.xmrig_ledger import leaf_identity
 from tests.install_fixture import capabilities
 
+pytest_plugins = ["tests.test_app_release"]
+
 
 @pytest.fixture
-def installation(tmp_path: Path, monkeypatch):
+def installation(tmp_path: Path, monkeypatch, request):
+    old_version, new_version = getattr(request, "param", ("0.3.0", "0.3.1"))
     # Tree's production paths remain unchanged. Only this private root and
     # process-owned UID/GID are used, even when pytest itself is unprivileged.
     root = tmp_path / "root"
@@ -36,19 +39,24 @@ def installation(tmp_path: Path, monkeypatch):
     (source / "surplushash").mkdir(parents=True)
     (source / "systemd").mkdir()
     repo = Path(__file__).resolve().parents[1]
-    for version, commit, target in (("0.3.0", "a" * 40, tree.path(upgrade.SOURCE)),
-                                    ("0.3.1", "b" * 40, source)):
+    for version, commit, target in ((old_version, "a" * 40, tree.path(upgrade.SOURCE)),
+                                    (new_version, "b" * 40, source)):
         files = {"__init__.py": f'__version__ = "{version}"\n', "_build.py": f'COMMIT = "{commit}"\n',
                  "__main__.py": "# entrypoint\n", "upgrade.py": "# known good recovery\n",
                  "runtime.py": "# runtime\n", "cli_update.py": "# update\n", "config.py": "# config\n"}
-        if version == "0.3.0":
+        if version == old_version:
             files["obsolete.py"] = "# old module\n"
         else:
             files["added.py"] = "# new module\n"
         for name, content in files.items():
             (target / "surplushash" / name).write_text(content)
             (target / "surplushash" / name).chmod(0o644)
-        (target / "surplushash/runtime-deps.zip").write_bytes(("dependency-" + version).encode())
+        if version.startswith("0.4."):
+            import zipfile
+            with zipfile.ZipFile(target / "surplushash/runtime-deps.zip", "w") as archive:
+                archive.writestr("dependency/version.txt", version)
+        else:
+            (target / "surplushash/runtime-deps.zip").write_bytes(("dependency-" + version).encode())
         (target / "surplushash/runtime-deps.zip").chmod(0o644)
         for name in upgrade.UNIT_TEMPLATES:
             (target / "systemd" / name).write_bytes((repo / "systemd" / name).read_bytes())
@@ -338,3 +346,64 @@ def test_backup_worker_inherits_operation_lock_and_reserved_identity(installatio
             assert upgrade.run_from_backup(tree, fd) == 0
         assert run.call_args.kwargs["pass_fds"] == (fd,)
         assert run.call_args.args[0][-2:] == (record.operation_id, str(fd))
+
+
+@pytest.mark.parametrize("installation", [("0.4.0", "0.4.1")], indirect=True)
+@pytest.mark.parametrize("interrupted", [False, True])
+def test_v040_reads_signed_v041_bundle_and_updates_or_recovers(
+    installation, interrupted, tmp_path, monkeypatch, signing_key,
+) -> None:
+    """Use the tagged v0.4.0 reader, real disposable signing, and private trees."""
+    import subprocess
+    import sys
+    import tarfile
+    import types
+
+    from surplushash import app_release
+
+    tree, candidate, _, infra = installation
+    repo = Path(__file__).resolve().parents[1]
+    result = subprocess.run(
+        ["git", "-C", str(repo), "show", "v0.4.0:surplushash/app_release.py"],
+        capture_output=True, check=False,
+    )
+    assert result.returncode == 0, "v0.4.0 tagged source is required for compatibility coverage"
+    module = types.ModuleType("surplushash.v040_app_release")
+    monkeypatch.setitem(sys.modules, module.__name__, module)
+    old = module.__dict__
+    exec(compile(result.stdout, "v0.4.0/app_release.py", "exec"), old)
+    gpg, pin, key, _ = signing_key
+    archive = tmp_path / "surplushash-0.4.1-bundle-v2.tar.gz"
+    with tarfile.open(archive, "w:gz") as bundle:
+        for path in sorted(candidate.rglob("*")):
+            if path.is_file():
+                bundle.add(path, arcname=str(path.relative_to(candidate)))
+    gpg("--armor", "--local-user", pin, "--output", str(archive) + ".asc", "--detach-sign", str(archive))
+    verify = old["verify_archive"]
+    old["verify_archive"] = lambda a, s: verify(a, s, key=key, fingerprint=pin)
+    stage = tmp_path / "verified"
+    stage.mkdir(mode=0o700)
+    source, version, commit = old["stage_release"](stage, local=archive)
+    assert (version, commit) == ("0.4.1", "b" * 40)
+    assert app_release.extract_archive(archive, tmp_path / "current-reader") == (version, commit)
+    old_deps = tree.read(upgrade.SOURCE + "/surplushash/runtime-deps.zip")
+    new_deps = (source / "surplushash/runtime-deps.zip").read_bytes()
+    assert old_deps != new_deps
+    name = STAGE_PREFIX + "d" * 32
+    digest = upgrade.candidate_bundle(tree, name, source, capabilities())
+    with patch.object(upgrade, "acquire", return_value="token"), patch.object(upgrade, "await_ready"):
+        record = upgrade.prepare(tree, name, digest, infra)
+    if interrupted:
+        save(tree, record, phase="installing")
+        tree.write(upgrade.SOURCE + "/surplushash/runtime-deps.zip", (new_deps, 0o644, os.getgid()))
+        assert upgrade.recover(tree, infra)
+        assert upgrade.identity(tree.path(upgrade.SOURCE))[0] == "0.4.0"
+        assert tree.read(upgrade.SOURCE + "/surplushash/runtime-deps.zip") == old_deps
+    else:
+        assert upgrade.publish(tree, infra)
+        assert upgrade.identity(tree.path(upgrade.SOURCE))[0] == "0.4.1"
+        assert tree.read(upgrade.SOURCE + "/surplushash/runtime-deps.zip") == new_deps
+        assert tree.path(upgrade.SOURCE + "/surplushash/added.py").is_file()
+        assert not tree.path(upgrade.SOURCE + "/surplushash/obsolete.py").exists()
+    upgrade.validate_live(tree, upgrade._manifest(tree))
+    assert load(tree) is None
