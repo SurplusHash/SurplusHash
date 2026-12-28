@@ -1,5 +1,10 @@
 # v0.3.0 implementation handover
 
+# Historical v0.3 progress record
+
+> Signer references below describe v0.3, not current release trust. See [current
+> release preparation](../release-0.4.0.md).
+
 Implementation and final Ubuntu acceptance are complete. Production artifact
 signing is verified; this still does not approve tagging or publication. All PRs
 use squash merge only after five green CI checks. GitHub links carry live final

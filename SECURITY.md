@@ -62,9 +62,10 @@ SurplusHash is designed around these security properties:
   offline input is privately snapshotted and verified by isolated system GPG
   against a separately pinned application primary signer before extraction or
   candidate execution. Extraction rejects links, traversal, duplicates and
-  special files, with bounded sizes/counts. The owner-confirmed application primary
-  fingerprint is `23E9CE0E1C95324190571379766F2AE440E1019A` (existing Nitrokey
-  signing subkey); only its public certificate is bundled. Missing/incorrect
+  special files, with bounded sizes/counts. The project-owned Ed25519 primary
+  fingerprint is `2DBF825EC43D38B2801C7B18FB3345B77357F610`; its public
+  certificate is bundled. GitHub Actions signs using the `RELEASE_GPG_PRIVATE_KEY`
+  environment secret, without a physical device. Missing/incorrect
   trust refuses rather than accepting test keys or candidate-exported trust.
   An untrusted candidate cannot supply its own trust anchor. Fresh installation
   requires independently authenticated key/fingerprint and archive signature.

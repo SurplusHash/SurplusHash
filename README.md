@@ -113,8 +113,10 @@ bundled at release time in `surplushash/runtime-deps.zip`; the installed system
 does not download Python packages. Only ZIP-importable pure Python wheels are
 supported, and third-party source is not committed to this repository.
 
-The owner-confirmed application signer is the existing Nitrokey certificate:
-**`23E9CE0E1C95324190571379766F2AE440E1019A`** (full primary fingerprint).
+The project-owned Ed25519 OpenPGP certificate has primary fingerprint
+**`2DBF825EC43D38B2801C7B18FB3345B77357F610`**. GitHub Actions signs releases
+using the `RELEASE_GPG_PRIVATE_KEY` environment secret. No physical signing
+device or original owner's personal key is required.
 Do not install an unsigned development archive or trust a key bundled only inside
 the same download. Once the experimental release is approved and published,
 obtain `surplushash-0.4.0-bundle-v2.tar.gz` and its adjacent `.asc` asset from the
@@ -794,3 +796,5 @@ SurplusHash is experimental software. File issues against the repository. Do not
 contact upstream XMRig for SurplusHash-specific problems.
 
 For security issues, see `SECURITY.md`.
+
+Release automation and maintainer setup are documented in [the v0.4.0 release notes](docs/release-0.4.0.md).
