@@ -9,8 +9,8 @@ from unittest.mock import patch
 
 import pytest
 
-from sparehash.__main__ import main
-from sparehash.app_release import AppReleaseError, verify_archive
+from surplushash.__main__ import main
+from surplushash.app_release import AppReleaseError, verify_archive
 
 
 def test_rootless_offline_version(capsys) -> None:
@@ -20,9 +20,9 @@ def test_rootless_offline_version(capsys) -> None:
     with patch("socket.socket", side_effect=AssertionError("no network")), pytest.raises(SystemExit) as ended:
         main(["--version"], geteuid=forbidden)
     assert ended.value.code == 0
-    from sparehash import __version__
+    from surplushash import __version__
 
-    assert capsys.readouterr().out == f"SpareHash {__version__} (commit unknown)\n"
+    assert capsys.readouterr().out == f"SurplusHash {__version__} (commit unknown)\n"
 
 
 def test_production_trust_is_not_test_trust(tmp_path: Path) -> None:
@@ -73,7 +73,7 @@ def test_detached_signature_tampering_and_wrong_pin(signing_key, tmp_path: Path)
 
 
 def test_real_signed_offline_staging(signing_key, tmp_path: Path) -> None:
-    from sparehash import app_release
+    from surplushash import app_release
     from tests.test_app_discovery import make_archive
 
     gpg, pin, key, _ = signing_key
@@ -95,23 +95,23 @@ def test_clean_builder_stamps_and_verifies(signing_key, tmp_path: Path, monkeypa
     import tarfile
 
     from qa import build_release as builder
-    from sparehash import __version__
+    from surplushash import __version__
 
     _, pin, key, home = signing_key
     root = tmp_path / "repository"
-    (root / "sparehash").mkdir(parents=True)
+    (root / "surplushash").mkdir(parents=True)
     (root / "qa").mkdir()
-    (root / "sparehash/__init__.py").write_text(f'__version__ = "{__version__}"\n')
-    (root / "sparehash/_build.py").write_text('COMMIT = "unknown"\n')
+    (root / "surplushash/__init__.py").write_text(f'__version__ = "{__version__}"\n')
+    (root / "surplushash/_build.py").write_text('COMMIT = "unknown"\n')
     (root / "pyproject.toml").write_text('''[build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 [project]
-name = "sparehash"
+name = "surplushash"
 dynamic = ["version"]
 dependencies = []
 [tool.hatch.version]
-path = "sparehash/__init__.py"
+path = "surplushash/__init__.py"
 ''')
     for args in (("init",), ("add", "."),
                  ("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-m", "fixture")):
@@ -137,22 +137,22 @@ path = "sparehash/__init__.py"
     assert builder.main() == 0
     if selection == "commit":
         assert not subprocess.check_output(["git", "-C", str(root), "tag", "--list"], text=True).strip()
-    archive = output / f"sparehash-{__version__}-bundle-v2.tar.gz"
+    archive = output / f"surplushash-{__version__}-bundle-v2.tar.gz"
     verify_archive(archive, Path(str(archive) + ".asc"), key=key, fingerprint=pin)
     with tarfile.open(archive) as source:
-        stream = source.extractfile("sparehash/_build.py")
+        stream = source.extractfile("surplushash/_build.py")
         assert stream is not None and commit.encode() in stream.read()
     import zipfile
 
     with zipfile.ZipFile(next(output.glob("*.whl"))) as wheel:
-        assert commit.encode() in wheel.read("sparehash/_build.py")
-        metadata = wheel.read(f"sparehash-{__version__}.dist-info/METADATA")
+        assert commit.encode() in wheel.read("surplushash/_build.py")
+        metadata = wheel.read(f"surplushash-{__version__}.dist-info/METADATA")
         assert f"Version: {__version__}".encode() in metadata
         assert b"Requires-Dist:" not in metadata
     # The builder refuses overwrites and dirty source rather than mislabelling.
     with pytest.raises(SystemExit):
         builder.main()
-    (root / "sparehash/__init__.py").write_text("# dirty\n")
+    (root / "surplushash/__init__.py").write_text("# dirty\n")
     with pytest.raises(SystemExit):
         builder.main()
 
@@ -170,8 +170,8 @@ def test_builder_refuses_moving_ref_or_unpinned_signer(monkeypatch, selector, si
 
 @pytest.mark.skipif(shutil.which("gpg") is None, reason="GPG required")
 def test_bundled_production_certificate_matches_independently_confirmed_primary(tmp_path: Path) -> None:
-    from sparehash.app_release import APP_GPG_FINGERPRINT, APP_PUBLIC_KEY
-    from sparehash.xmrig_verify import XMRIG_GPG_FINGERPRINT, run_gpg
+    from surplushash.app_release import APP_GPG_FINGERPRINT, APP_PUBLIC_KEY
+    from surplushash.xmrig_verify import XMRIG_GPG_FINGERPRINT, run_gpg
 
     assert APP_GPG_FINGERPRINT == "23E9CE0E1C95324190571379766F2AE440E1019A"
     assert APP_GPG_FINGERPRINT != XMRIG_GPG_FINGERPRINT

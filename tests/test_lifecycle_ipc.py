@@ -16,14 +16,14 @@ from pathlib import Path
 from typing import final
 from unittest import mock
 
-from sparehash import cli_lifecycle, ipc
-from sparehash.controller import Controller
-from sparehash.controller_io import Completion, Observation, Ports
-from sparehash.lifecycle_lease import ActiveLease, LeaseError, LeaseStore
-from sparehash.state import BlockerState
-from sparehash.xmrig_install import InstallContext, Installed, InstallRequest, ReleaseArtifacts
-from sparehash.xmrig_manifest import Manifest
-from sparehash.xmrig_paths import PathTrust
+from surplushash import cli_lifecycle, ipc
+from surplushash.controller import Controller
+from surplushash.controller_io import Completion, Observation, Ports
+from surplushash.lifecycle_lease import ActiveLease, LeaseError, LeaseStore
+from surplushash.state import BlockerState
+from surplushash.xmrig_install import InstallContext, Installed, InstallRequest, ReleaseArtifacts
+from surplushash.xmrig_manifest import Manifest
+from surplushash.xmrig_paths import PathTrust
 from tests.controller_fixtures import ROOT, FakePorts
 
 MANAGED = Path("/opt/xmrig/current/xmrig")
@@ -167,7 +167,7 @@ class RestartExclusionTests(LeaseHarness):
         journal = self.lease_path.with_name("update.json")
         journal.write_text("{corrupt")
         owner = self.controller()
-        with mock.patch("sparehash.controller.is_retired", return_value=False):
+        with mock.patch("surplushash.controller.is_retired", return_value=False):
             owner.start()
         self.fresh(owner)
         self.finish(owner)
@@ -191,7 +191,7 @@ class RestartExclusionTests(LeaseHarness):
         token = self.token_of(self.begin(first, "update", "request-1"))
         # When the controller restarts over the same durable record
         second = self.controller()
-        with mock.patch("sparehash.controller.is_retired", return_value=False):
+        with mock.patch("surplushash.controller.is_retired", return_value=False):
             second.start()
         # Then the record is adopted as launch inhibition
         self.assertTrue(second.excluded)
@@ -225,7 +225,7 @@ class RestartExclusionTests(LeaseHarness):
         _ = self.lease_path.write_text("{", encoding="utf-8")
         controller = self.controller()
         # When the controller starts and a client attempts lifecycle verbs
-        with mock.patch("sparehash.controller.is_retired", return_value=False):
+        with mock.patch("surplushash.controller.is_retired", return_value=False):
             controller.start()
         begin = self.begin(controller)
         status = self.status(controller, "a" * 32)
@@ -298,7 +298,7 @@ class UpdateCommitTests(LeaseHarness):
         controller = self.controller()
         token = self.token_of(self.begin(controller))
         # When the client aborts before committing
-        with mock.patch("sparehash.controller.is_retired", return_value=False):
+        with mock.patch("surplushash.controller.is_retired", return_value=False):
             response = self.end(controller, token, "abort")
         # Then the hold is fully released and a new request can begin
         self.assertEqual(response, {"ok": True})

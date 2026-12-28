@@ -11,8 +11,8 @@ from pathlib import Path
 from typing import ClassVar, final
 from unittest.mock import patch
 
-from sparehash import xmrig_verify as verify
-from sparehash.xmrig_release import FetchError, ReleaseClient
+from surplushash import xmrig_verify as verify
+from surplushash.xmrig_release import FetchError, ReleaseClient
 
 
 @unittest.skipUnless(shutil.which("gpg"), "GPG not installed")
@@ -36,7 +36,7 @@ class VerifyTests(unittest.TestCase):
 
     @classmethod
     def prepare_keys(cls) -> None:
-        cls.keys = tempfile.TemporaryDirectory(prefix="sparehash-test-keys-")
+        cls.keys = tempfile.TemporaryDirectory(prefix="surplushash-test-keys-")
         cls.addClassCleanup(cls.keys.cleanup)
         cls.home = Path(cls.keys.name)
         cls.home.chmod(0o700)
@@ -58,7 +58,7 @@ class VerifyTests(unittest.TestCase):
 
     def __init__(self, methodName: str = "runTest") -> None:
         super().__init__(methodName)
-        self.directory: tempfile.TemporaryDirectory[str] = tempfile.TemporaryDirectory(prefix="sparehash-test-release-")
+        self.directory: tempfile.TemporaryDirectory[str] = tempfile.TemporaryDirectory(prefix="surplushash-test-release-")
         self.addCleanup(self.directory.cleanup)
         root = Path(self.directory.name)
         self.archive: Path = root / "fixture.tar.gz"

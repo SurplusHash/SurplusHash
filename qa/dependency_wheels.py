@@ -89,7 +89,7 @@ def build_runtime_zip(root: Path, destination: Path, *, uv: str = "uv",
     packages = lock.get("packages", [])
     if not isinstance(packages, list) or len(packages) > 256:
         raise ValueError("invalid or excessive locked production dependencies")
-    with tempfile.TemporaryDirectory(prefix="sparehash-wheels-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="surplushash-wheels-") as temporary:
         work = Path(temporary)
         wheel_paths: list[Path] = []
         seen: set[str] = set()
@@ -126,7 +126,7 @@ def build_runtime_zip(root: Path, destination: Path, *, uv: str = "uv",
                     name = member.filename
                     top = name.split("/", 1)[0]
                     module = top.removesuffix(".py")
-                    if module == "sparehash" or module in sys.stdlib_module_names:
+                    if module == "surplushash" or module in sys.stdlib_module_names:
                         raise ValueError("wheel shadows application or standard library")
                     if name in seen:
                         raise ValueError("conflicting wheel files")

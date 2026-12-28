@@ -25,9 +25,9 @@ Transfer that expected digest independently alongside the exact payload. Inside
 the fresh VM, run:
 
 ```sh
-sudo env SPAREHASH_QA_DISPOSABLE_VM=YES bash qa/qa_release_smoke.sh \
+sudo env SURPLUSHASH_QA_DISPOSABLE_VM=YES bash qa/qa_release_smoke.sh \
   --yes --source-sha256 <verified-64-character-digest> \
-  --evidence /var/tmp/sparehash-v020-evidence
+  --evidence /var/tmp/surplushash-v020-evidence
 ```
 
 The digest binds Python source, unit templates, installer, licence/notices,
@@ -46,7 +46,7 @@ controller loss, strict foreign-content refusal, non-purge state/config retentio
 pause-preserving reinstall and purge. The five-second recognised-game objective
 is an assertion, not a published hard real-time guarantee.
 
-The fixture `qa/fixtures/synthetic_xmrig.py` is SpareHash-owned, GPL-3.0-or-later,
+The fixture `qa/fixtures/synthetic_xmrig.py` is SurplusHash-owned, GPL-3.0-or-later,
 **not upstream XMRig**. It never hashes, connects to a pool or forwards traffic;
 its only listener is an authenticated loopback API reporting zero hashrate. It
 passes through the real nobody/PrivateNetwork version/config probes and protected
@@ -106,7 +106,7 @@ history; do not copy old procedures back as current gates. See the
 uv sync --locked
 .venv/bin/python -m pytest
 .venv/bin/python qa/check_readme.py
-.venv/bin/mypy sparehash
+.venv/bin/mypy surplushash
 uv build
 .venv/bin/python qa/check_artifacts.py dist
 ```

@@ -13,8 +13,8 @@ from pathlib import Path
 from urllib.error import URLError
 from urllib.request import Request
 
-from sparehash import __version__, xmrig
-from sparehash.xmrig_release import (
+from surplushash import __version__, xmrig
+from surplushash.xmrig_release import (
     Asset, DNS_HINT, FetchError, LATEST_URL, ReleaseClient, ManualRedirects, Response,
     fetch_latest_release, select_asset,
 )
@@ -95,7 +95,7 @@ class FetchTests(unittest.TestCase):
 
     def test_facade_when_run_as_module_dispatches_main(self) -> None:
         # Given
-        command = [sys.executable, "-m", "sparehash.xmrig", "--bad"]
+        command = [sys.executable, "-m", "surplushash.xmrig", "--bad"]
         # When
         result = subprocess.run(command, capture_output=True, text=True, timeout=10, check=False)
         # Then
@@ -130,7 +130,7 @@ class FetchTests(unittest.TestCase):
         # Then
         request, timeout = opener.calls[0]
         self.assertEqual((request.full_url, timeout), (LATEST_URL, 30))
-        self.assertEqual(request.get_header("User-agent"), f"sparehash/{__version__}")
+        self.assertEqual(request.get_header("User-agent"), f"surplushash/{__version__}")
         self.assertEqual(request.get_header("Accept"), "application/vnd.github+json")
 
     def test_selection_when_static_or_fallback_available(self) -> None:
@@ -156,7 +156,7 @@ class FetchTests(unittest.TestCase):
         # Given
         assets = tuple(Asset(n, BASE + n) for n in NAMES)
         # When / Then
-        with self.assertRaisesRegex(FetchError, "^SpareHash supports x86_64 only$"):
+        with self.assertRaisesRegex(FetchError, "^SurplusHash supports x86_64 only$"):
             _ = select_asset(assets, "aarch64")
 
     def test_release_when_json_contract_invalid(self) -> None:

@@ -2,7 +2,7 @@
 
 import unittest
 
-from sparehash.wallet import validate_address
+from surplushash.wallet import validate_address
 
 
 class ValidateAddressTests(unittest.TestCase):

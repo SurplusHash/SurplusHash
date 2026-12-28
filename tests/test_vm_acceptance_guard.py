@@ -19,20 +19,20 @@ def harness(monkeypatch):
 
 
 def test_guard_refuses_without_consent_before_command(harness, monkeypatch):
-    monkeypatch.delenv("SPAREHASH_QA_DISPOSABLE_VM", raising=False)
+    monkeypatch.delenv("SURPLUSHASH_QA_DISPOSABLE_VM", raising=False)
     with pytest.raises(ValueError, match="consent"):
         harness.guard("0" * 64)
 
 
 def test_guard_refuses_unprivileged_before_command(harness, monkeypatch):
-    monkeypatch.setenv("SPAREHASH_QA_DISPOSABLE_VM", "YES")
+    monkeypatch.setenv("SURPLUSHASH_QA_DISPOSABLE_VM", "YES")
     monkeypatch.setattr(harness.os, "geteuid", lambda: 1000)
     with pytest.raises(ValueError, match="guest root"):
         harness.guard("0" * 64)
 
 
 def test_guard_refuses_physical_host_before_filesystem_effects(harness, monkeypatch):
-    monkeypatch.setenv("SPAREHASH_QA_DISPOSABLE_VM", "YES")
+    monkeypatch.setenv("SURPLUSHASH_QA_DISPOSABLE_VM", "YES")
     monkeypatch.setattr(harness.os, "geteuid", lambda: 0)
     harness.subprocess.run.side_effect = None
     harness.subprocess.run.return_value.returncode = 1
@@ -71,6 +71,6 @@ def test_reboot_gate_cannot_silently_degrade_to_non_reboot(harness, phase, curre
 
 def test_blocked_fixture_is_bound_readonly_outside_private_tmp(harness):
     override = harness.blocked_override(Path("/var/tmp/source"))
-    assert "BindReadOnlyPaths=/var/tmp/source/qa/fixtures/blocked_controller.py:/run/sparehash/qa-controller.py\n" in override
-    assert "ExecStart=/usr/bin/python3 /run/sparehash/qa-controller.py\n" in override
+    assert "BindReadOnlyPaths=/var/tmp/source/qa/fixtures/blocked_controller.py:/run/surplushash/qa-controller.py\n" in override
+    assert "ExecStart=/usr/bin/python3 /run/surplushash/qa-controller.py\n" in override
     assert "PrivateTmp=" not in override  # Preserve the production sandbox.

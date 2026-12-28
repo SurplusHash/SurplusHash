@@ -17,11 +17,11 @@ def check(directory: Path, *, source: Path | None = None) -> None:
         metadata = email.message_from_bytes(archive.read(next(n for n in archive.namelist() if n.endswith(".dist-info/METADATA"))))
         requirements = metadata.get_all("Requires-Dist", [])
         assert len(requirements) == 1 and re.fullmatch(r"urllib3[<>=,0-9. ]+", requirements[0]), requirements
-        assert archive.read("sparehash/THIRD_PARTY_NOTICES.md") == (source / "THIRD_PARTY_NOTICES.md").read_bytes()
+        assert archive.read("surplushash/THIRD_PARTY_NOTICES.md") == (source / "THIRD_PARTY_NOTICES.md").read_bytes()
         licence = next(n for n in archive.namelist() if n.endswith("/licenses/LICENSE"))
         assert archive.read(licence) == (source / "LICENSE").read_bytes()
-        for path in (source / "sparehash").glob("*.py"):
-            assert archive.read("sparehash/" + path.name) == path.read_bytes(), path.name
+        for path in (source / "surplushash").glob("*.py"):
+            assert archive.read("surplushash/" + path.name) == path.read_bytes(), path.name
     with tarfile.open(sdist) as archive:
         for name in ("LICENSE", "THIRD_PARTY_NOTICES.md"):
             member = next(n for n in archive.getnames() if n.endswith("/" + name))

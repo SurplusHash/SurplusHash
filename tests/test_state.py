@@ -10,7 +10,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
-from sparehash.state import BLOCKERS, BlockerState, StatePersistenceError
+from surplushash.state import BLOCKERS, BlockerState, StatePersistenceError
 
 
 class FakeClock:

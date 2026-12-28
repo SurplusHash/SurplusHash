@@ -13,9 +13,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from sparehash import cli_config
-from sparehash.__main__ import main
-from sparehash.status import StatusSnapshot
+from surplushash import cli_config
+from surplushash.__main__ import main
+from surplushash.status import StatusSnapshot
 
 
 class CliTests(unittest.TestCase):
@@ -36,11 +36,11 @@ class CliTests(unittest.TestCase):
             "wizard",
         ):
             with self.subTest(module=module_name):
-                _ = importlib.import_module(f"sparehash.{module_name}")
+                _ = importlib.import_module(f"surplushash.{module_name}")
 
     def test_package_modules_parse(self) -> None:
         """Given all package modules, each module parses as Python source."""
-        package_directory = Path(__file__).parents[1] / "sparehash"
+        package_directory = Path(__file__).parents[1] / "surplushash"
 
         for module_path in package_directory.glob("*.py"):
             with self.subTest(module=module_path.name):
@@ -49,7 +49,7 @@ class CliTests(unittest.TestCase):
     def test_help_lists_public_commands(self) -> None:
         """Given the package entrypoint, help exposes supported public verbs."""
         result = subprocess.run(
-            [sys.executable, "-m", "sparehash", "--help"],
+            [sys.executable, "-m", "surplushash", "--help"],
             check=False,
             capture_output=True,
             text=True,
@@ -62,7 +62,7 @@ class CliTests(unittest.TestCase):
     def test_unknown_command_exits_with_argparse_error(self) -> None:
         """Given an unknown verb, parsing fails with the argparse status."""
         result = subprocess.run(
-            [sys.executable, "-m", "sparehash", "frobnicate"],
+            [sys.executable, "-m", "surplushash", "frobnicate"],
             check=False,
             capture_output=True,
             text=True,
@@ -74,7 +74,7 @@ class CliTests(unittest.TestCase):
     def test_status_reports_disconnected_controller(self) -> None:
         """Given no installed controller, status reports stopped and unavailable."""
         output = io.StringIO()
-        with patch("sparehash.status.LiveProvider.snapshot", return_value=StatusSnapshot()), contextlib.redirect_stdout(output):
+        with patch("surplushash.status.LiveProvider.snapshot", return_value=StatusSnapshot()), contextlib.redirect_stdout(output):
             result = main(["status"], geteuid=lambda: 0)
         self.assertEqual(result, 3)
         self.assertIn("controller", output.getvalue())
@@ -84,18 +84,18 @@ class CliTests(unittest.TestCase):
     def test_status_when_nonroot_refuses_before_querying_controller(self) -> None:
         # Given
         output = io.StringIO()
-        with patch("sparehash.status.LiveProvider.snapshot") as snapshot, contextlib.redirect_stderr(output):
+        with patch("surplushash.status.LiveProvider.snapshot") as snapshot, contextlib.redirect_stderr(output):
             # When
             result = main(["status"], geteuid=lambda: 1000)
         # Then
         self.assertEqual(result, 1)
-        self.assertIn("status requires root; run: sudo sparehash status", output.getvalue())
+        self.assertIn("status requires root; run: sudo surplushash status", output.getvalue())
         snapshot.assert_not_called()
 
     def test_uninstall_requires_root_when_unprivileged(self) -> None:
         """Given an unprivileged identity, uninstall refuses before any removal."""
         result = subprocess.run(
-            [sys.executable, "-m", "sparehash", "uninstall"],
+            [sys.executable, "-m", "surplushash", "uninstall"],
             check=False,
             capture_output=True,
             text=True,
@@ -114,7 +114,7 @@ class CliTests(unittest.TestCase):
         ):
             with (
                 self.subTest(command=command),
-                patch("sparehash.__main__._incomplete") as dispatch,
+                patch("surplushash.__main__._incomplete") as dispatch,
                 contextlib.redirect_stderr(io.StringIO()),
             ):
                 result = main([command], geteuid=lambda: 1000)
@@ -125,7 +125,7 @@ class CliTests(unittest.TestCase):
     def test_miner_exec_rejects_root_identity(self) -> None:
         """Given root, miner execution is rejected instead of running as root."""
         with (
-            patch("sparehash.__main__._incomplete") as dispatch,
+            patch("surplushash.__main__._incomplete") as dispatch,
             contextlib.redirect_stderr(io.StringIO()),
         ):
             result = main(
@@ -139,7 +139,7 @@ class CliTests(unittest.TestCase):
 
     def test_installer_discovers_future_python_modules(self) -> None:
         """Given a package containing a future module, bootstrap discovery is not frozen."""
-        from sparehash import bootstrap
+        from surplushash import bootstrap
 
         source = Path(bootstrap.__file__).read_text(encoding="utf-8")
         self.assertIn("PACKAGE_LEAF", source)
@@ -147,7 +147,7 @@ class CliTests(unittest.TestCase):
         self.assertNotIn("for file in __init__.py __main__.py", source)
         self.assertIsNotNone(bootstrap.PACKAGE_LEAF.fullmatch("power.py"))
         with tempfile.TemporaryDirectory() as temporary_directory:
-            package_directory = Path(temporary_directory) / "sparehash"
+            package_directory = Path(temporary_directory) / "surplushash"
             package_directory.mkdir()
             (package_directory / "power.py").touch()
 
@@ -157,20 +157,20 @@ class CliTests(unittest.TestCase):
 
     def test_python_shim_forwards_arguments_in_temporary_package(self) -> None:
         """Given an isolated package, generated Python shim forwards argv to main."""
-        from sparehash import bootstrap
+        from surplushash import bootstrap
 
         template = bootstrap.SHIM_TEMPLATE
         self.assertEqual(template.splitlines()[0], "#!/usr/bin/python3 -ISB")
 
         with tempfile.TemporaryDirectory() as temporary_directory:
             temporary_path = Path(temporary_directory)
-            package_directory = temporary_path / "sparehash"
+            package_directory = temporary_path / "surplushash"
             package_directory.mkdir()
             _ = (package_directory / "__init__.py").write_text("")
             _ = (package_directory / "__main__.py").write_text(
                 "import sys\nraise SystemExit(0 if sys.argv[1:] == ['status', '--fixture'] else 1)\n",
             )
-            shim_path = temporary_path / "sparehash-cli"
+            shim_path = temporary_path / "surplushash-cli"
             _ = shim_path.write_text(template.format(source=str(temporary_path)))
 
             result = subprocess.run(
@@ -192,7 +192,7 @@ class CliTests(unittest.TestCase):
                         result = main(["config", "edit"], geteuid=geteuid_fn)
                 self.assertEqual(result, 2)
                 self.assertIn(
-                    "sparehash: config edit is unsupported",
+                    "surplushash: config edit is unsupported",
                     captured.getvalue(),
                 )
 
@@ -206,7 +206,7 @@ class CliTests(unittest.TestCase):
             self.assertIn("update requires root", captured.getvalue())
 
     def test_benchmark_refused_root_and_nonroot(self) -> None:
-        """sparehash benchmark is unsupported in experimental v0.1.1, exit 2, root and nonroot identical."""
+        """surplushash benchmark is unsupported in experimental v0.1.1, exit 2, root and nonroot identical."""
         for geteuid_fn, uid in [(os.geteuid, 0), (lambda: 1000, 1000)]:
             with self.subTest(geteuid=uid):
                 captured = io.StringIO()
@@ -214,17 +214,17 @@ class CliTests(unittest.TestCase):
                     result = main(["benchmark"], geteuid=geteuid_fn)
                 self.assertEqual(result, 2)
                 self.assertIn(
-                    "sparehash: benchmark is unsupported",
+                    "surplushash: benchmark is unsupported",
                     captured.getvalue(),
                 )
 
     def test_config_show_works_root_and_nonroot(self) -> None:
-        """sparehash config show continues working, exit 0, no token leak."""
-        import sparehash.cli_config as cli_config_mod
+        """surplushash config show continues working, exit 0, no token leak."""
+        import surplushash.cli_config as cli_config_mod
         for geteuid_fn, uid in [(os.geteuid, 0), (lambda: 1000, 1000)]:
             with self.subTest(geteuid=uid):
                 with patch.object(cli_config_mod, "show") as mock_show:
-                    cfg_path = Path("/tmp/sparehash-config-show.toml")
+                    cfg_path = Path("/tmp/surplushash-config-show.toml")
                     cfg_path.parent.mkdir(parents=True, exist_ok=True)
                     cfg_path.write_text('version = 1\nwallet = "test"\n')
                     mock_show.return_value = 0
@@ -237,9 +237,9 @@ class CliTests(unittest.TestCase):
                     self.assertEqual(captured_stderr.getvalue(), "")
 
     def test_status_json_requires_valid_json(self) -> None:
-        """Given the sparehash CLI, status --json is a typed document whose exit status follows controller state."""
+        """Given the surplushash CLI, status --json is a typed document whose exit status follows controller state."""
         output = io.StringIO()
-        with patch("sparehash.status.LiveProvider.snapshot", return_value=StatusSnapshot()), contextlib.redirect_stdout(output):
+        with patch("surplushash.status.LiveProvider.snapshot", return_value=StatusSnapshot()), contextlib.redirect_stdout(output):
             result = main(["status", "--json"], geteuid=lambda: 0)
         try:
             data = json.loads(output.getvalue())

@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Final
 from unittest import mock
 
-from sparehash import xmrig_detect as detect
+from surplushash import xmrig_detect as detect
 
 
 class FakeRunner:
@@ -113,14 +113,14 @@ class XmrigDetectTests(unittest.TestCase):
             binary = xmrig_root / "6.26.0/xmrig"
             binary.parent.mkdir(parents=True)
             _ = binary.touch()
-            marker = xmrig_root / ".sparehash-managed"
-            manifest = root / "var/lib/sparehash/install-manifest.json"
+            marker = xmrig_root / ".surplushash-managed"
+            manifest = root / "var/lib/surplushash/install-manifest.json"
             manifest.parent.mkdir(parents=True)
             _ = marker.write_text(str(xmrig_root))
             _ = manifest.write_text(str(binary))
             _ = marker.chmod(0o600)
             _ = manifest.chmod(0o600)
-            with mock.patch("sparehash.xmrig_detect._package_owned", return_value=False):
+            with mock.patch("surplushash.xmrig_detect._package_owned", return_value=False):
                 self.assertEqual(detect.ownership(binary, runner=detect.metadata_adapter(FakeRunner()),
                                                   marker=marker, manifest=manifest), detect.ManagedBy.USER)
                 if os.geteuid() == 0:
@@ -183,12 +183,12 @@ class XmrigDetectTests(unittest.TestCase):
             self.assertTrue(result[1])
             _ = result[0].unlink()
 
-    def test_forged_marker_and_manifest_do_not_claim_sparehash(self) -> None:
+    def test_forged_marker_and_manifest_do_not_claim_surplushash(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             binary = root / "xmrig"
             _ = binary.touch()
-            marker = root / ".sparehash-managed"
+            marker = root / ".surplushash-managed"
             manifest = root / "install-manifest.json"
             _ = marker.write_text(str(root))
             _ = manifest.write_text(str(binary))

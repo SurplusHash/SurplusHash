@@ -20,17 +20,17 @@ from typing import Any
 
 from recovery_stage import ORIGINAL, unique
 
-from sparehash import cli_uninstall as uninstall
-from sparehash.deployment import DeploymentError, Tree, checked
-from sparehash.hugepages import LeaseManager, _count
-from sparehash.install_manifest import StoreContext, locked_store
-from sparehash.layout import probe
-from sparehash.lifecycle_lease import _decode
-from sparehash.runtime import _remove_runtime
-from sparehash.runtime_jobs import empty
-from sparehash.xmrig_ledger import GroupIdentity, Installer, UserIdentity, leaf_identity
-from sparehash.xmrig_manifest import Manifest, VersionRecord, format_manifest, inventory_digest
-from sparehash.xmrig_paths import FILE_FLAGS
+from surplushash import cli_uninstall as uninstall
+from surplushash.deployment import DeploymentError, Tree, checked
+from surplushash.hugepages import LeaseManager, _count
+from surplushash.install_manifest import StoreContext, locked_store
+from surplushash.layout import probe
+from surplushash.lifecycle_lease import _decode
+from surplushash.runtime import _remove_runtime
+from surplushash.runtime_jobs import empty
+from surplushash.xmrig_ledger import GroupIdentity, Installer, UserIdentity, leaf_identity
+from surplushash.xmrig_manifest import Manifest, VersionRecord, format_manifest, inventory_digest
+from surplushash.xmrig_paths import FILE_FLAGS
 
 PLAN = "recovery-v1:"
 
@@ -56,7 +56,7 @@ def private_json(tree: Tree, name: str, mode: int, limit: int) -> Any:
 
 
 def inactive() -> None:
-    for name in ("sparehash.service", "sparehash-xmrig.service"):
+    for name in ("surplushash.service", "surplushash-xmrig.service"):
         fields = dict(line.split("=", 1) for line in checked(("/usr/bin/systemctl", "show", name,
                       "--property=LoadState,ActiveState,SubState,MainPID"), 2).splitlines() if "=" in line)
         require(fields.get("LoadState") in ("loaded", "not-found")
@@ -77,16 +77,16 @@ def provenance(manifest: Manifest, descriptor: dict, progress: uninstall.Removal
     require(installer is not None and installer.phase == "ready", "original ready receipts required")
     assert installer is not None
     leaves = {artifact.path: artifact for artifact in installer.artifacts if leaf_identity(artifact.path) is not None}
-    require(set(leaves) == {"/opt/sparehash/src/" + name for name in expected}, "original source receipt inventory differs")
+    require(set(leaves) == {"/opt/surplushash/src/" + name for name in expected}, "original source receipt inventory differs")
     for name, digest in expected.items():
-        artifact = leaves["/opt/sparehash/src/" + name]
+        artifact = leaves["/opt/surplushash/src/" + name]
         require(artifact.created and artifact.uid == tree.uid and artifact.gid == 0
                 and artifact.mode == 0o644 and artifact.sha256 == digest,
                 "original source receipt hash/ownership differs")
         require(artifact.path in progress.done and not uninstall._present(tree, artifact.path),
                 "source absence must be justified by original receipts and write-ahead journal")
-    for directory, allowed in (("/opt/sparehash/src/sparehash", set()), ("/opt/sparehash/src/systemd", set()),
-                               ("/opt/sparehash/src", {"sparehash", "systemd"}), ("/opt/sparehash", {"src"})):
+    for directory, allowed in (("/opt/surplushash/src/surplushash", set()), ("/opt/surplushash/src/systemd", set()),
+                               ("/opt/surplushash/src", {"surplushash", "systemd"}), ("/opt/surplushash", {"src"})):
         if uninstall._present(tree, directory):
             receipt = next((artifact for artifact in installer.artifacts if artifact.path == directory), None)
             require(receipt is not None and uninstall._identity(tree.receipt(directory, receipt.created)) == uninstall._identity(receipt),
@@ -122,21 +122,21 @@ def provenance(manifest: Manifest, descriptor: dict, progress: uninstall.Removal
 
 def runtime_groups(installer: Installer) -> tuple[int, int]:
     groups = {identity.name: identity.gid for identity in installer.identities if isinstance(identity, GroupIdentity)}
-    require(set(groups) == {"xmrig", "sparehash"}, "original runtime group receipts required")
-    return groups["sparehash"], groups["xmrig"]
+    require(set(groups) == {"xmrig", "surplushash"}, "original runtime group receipts required")
+    return groups["surplushash"], groups["xmrig"]
 
 
 def old_runtime(tree: Tree, installer: Installer, *, remove: bool) -> None:
     ipc_gid, miner_gid = runtime_groups(installer)
     for directory, gid, names, socket_file in (
-        ("/run/sparehash", ipc_gid, ("control.sock",), True),
-        ("/run/sparehash-miner", miner_gid, ("operation.json", "benchmark.json"), False),
+        ("/run/surplushash", ipc_gid, ("control.sock",), True),
+        ("/run/surplushash-miner", miner_gid, ("operation.json", "benchmark.json"), False),
     ):
         try:
             with ExitStack() as stack:
                 fd = tree.pin(stack, directory)
                 info = os.fstat(fd)
-                if (directory == "/run/sparehash" and info.st_gid == 0 and stat.S_IMODE(info.st_mode) == 0o711
+                if (directory == "/run/surplushash" and info.st_gid == 0 and stat.S_IMODE(info.st_mode) == 0o711
                         and set(os.listdir(fd)) == {"recovery"}):
                     continue  # Staging-only scaffold created when old runtime parent was absent.
                 require(info.st_gid == gid and stat.S_IMODE(info.st_mode) == 0o750,
@@ -159,7 +159,7 @@ def old_runtime(tree: Tree, installer: Installer, *, remove: bool) -> None:
 def pages_preflight(tree: Tree, pages: LeaseManager) -> None:
     # No lock file creation and no sysfs/ledger write during read-only preflight.
     with ExitStack() as stack:
-        tree.pin(stack, "/var/lib/sparehash")
+        tree.pin(stack, "/var/lib/surplushash")
     if os.path.lexists(pages.ledger_path):
         info = pages.ledger_path.lstat()
         require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1, "unsafe hugepage ledger")
@@ -227,7 +227,7 @@ def plan_versions(tree: Tree, manifest: Manifest, progress: uninstall.RemovalJou
         require(isinstance(entries, dict) and "" in entries, "incomplete deletion plan")
         for name, value in entries.items():
             require(name == "" or (not name.startswith("/") and all(part not in ("", ".", "..") for part in name.split("/"))
-                    and (name.split("/")[0] in original.names or name in ("current", ".sparehash-managed"))),
+                    and (name.split("/")[0] in original.names or name in ("current", ".surplushash-managed"))),
                     "unidentified deletion-plan path")
             require(isinstance(value, list) and len(value) == 7 and value[0] in ("file", "directory", "symlink")
                     and all(type(field) is int and field >= 0 for field in value[1:6])
@@ -241,7 +241,7 @@ def plan_versions(tree: Tree, manifest: Manifest, progress: uninstall.RemovalJou
                 "completed version phase contradicts filesystem/manifest")
         return tokens[0], plan
     require(bool(manifest.versions) and tree.trust.manifest() == manifest, "original protected marker/manifest required")
-    require({name for name in current if "/" not in name} == {"", "current", ".sparehash-managed", *manifest.names},
+    require({name for name in current if "/" not in name} == {"", "current", ".surplushash-managed", *manifest.names},
             "unexpected or missing managed root entries")
     require(tree.trust.authorized_current(tree.trust.marker_path, tree.trust.manifest_path) is not None,
             "original current binary is not authorized")
@@ -305,10 +305,10 @@ def recover(descriptor: dict, *, apply: bool = False, completed_only: bool = Fal
         tree = Tree(layout=layout)
         store = stack.enter_context(locked_store(StoreContext(tree.trust, gid=0)))
         inactive()
-        latch = private_json(tree, "/var/lib/sparehash/lifecycle.json", 0o644, 4096)
+        latch = private_json(tree, "/var/lib/surplushash/lifecycle.json", 0o644, 4096)
         require(isinstance(latch, dict) and set(latch) in ({"retired", "timestamp"}, {"retired", "timestamp", "operation_id"})
                 and latch["retired"] is True and type(latch["timestamp"]) is int, "valid original retirement latch required")
-        lease_path = "/var/lib/sparehash/lifecycle-lease.json"
+        lease_path = "/var/lib/surplushash/lifecycle-lease.json"
         require("operation_id" not in latch or uninstall._present(tree, lease_path), "retirement operation has no matching lease")
         if uninstall._present(tree, lease_path):
             lease = private_json(tree, lease_path, 0o600, 4096)
@@ -343,7 +343,7 @@ def recover(descriptor: dict, *, apply: bool = False, completed_only: bool = Fal
         # config reads, controller start, or latch clearing anywhere in recovery.
         inactive()
         if uninstall._present(tree, uninstall.CONTROLLER_UNIT):
-            checked(("/usr/bin/systemctl", "disable", "sparehash.service"), 10)
+            checked(("/usr/bin/systemctl", "disable", "surplushash.service"), 10)
         result = pages.cleanup()
         require(result.warning is None, "hugepage cleanup refused; all removal authority retained")
         inactive()

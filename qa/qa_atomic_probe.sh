@@ -4,8 +4,8 @@ set -Eeuo pipefail
 if [[ ${1:-} == --help ]]; then
     /usr/bin/cat <<'HELP'
 Task-3 nonmining Atomic feasibility probe (disposable enforcing QEMU/KVM only).
-Usage: SPAREHASH_QA_DISPOSABLE_VM=YES CANDIDATE_SHA=<40 hex> \
- EVIDENCE_DIR=/var/tmp/sparehash-task3-NAME \
+Usage: SURPLUSHASH_QA_DISPOSABLE_VM=YES CANDIDATE_SHA=<40 hex> \
+ EVIDENCE_DIR=/var/tmp/surplushash-task3-NAME \
  bash qa/qa_atomic_probe.sh --environment-manifest /var/tmp/authority/environment.json
 
 Root-owned no-follow JSON manifest (<=16KiB, nlink=1, no writable ancestry
@@ -18,7 +18,7 @@ An independent authority must authenticate the offline XMRig executable through
 the existing pinned GPG/checksum chain and put its executable SHA256 here.
 Computing a candidate's own hash is NOT signature verification. No downloads.
 Root-controlled extracted source must contain candidate.sha matching CANDIDATE_SHA.
-source_sha256 covers sorted sparehash/*.py, systemd/*.in, qa/atomic_probe*.py,
+source_sha256 covers sorted surplushash/*.py, systemd/*.in, qa/atomic_probe*.py,
 qa/__init__.py if present, and qa/qa_atomic_probe.sh: relative UTF-8 path + NUL +
 raw SHA256(file) for each. Authority pins it
 before transfer; changing any included byte requires new evidence. The caller
@@ -50,8 +50,8 @@ No VM is created by this script. Never use host sudo to run it.
 HELP
     exit 0
 fi
-[[ ${SPAREHASH_QA_DISPOSABLE_VM:-} == YES ]] || {
-    printf '%s\n' 'BLOCKED: SPAREHASH_QA_DISPOSABLE_VM=YES required' >&2; exit 1;
+[[ ${SURPLUSHASH_QA_DISPOSABLE_VM:-} == YES ]] || {
+    printf '%s\n' 'BLOCKED: SURPLUSHASH_QA_DISPOSABLE_VM=YES required' >&2; exit 1;
 }
 [[ $# == 2 && $1 == --environment-manifest ]] || {
     printf '%s\n' 'BLOCKED: expected --environment-manifest PATH (see --help)' >&2; exit 1;
@@ -71,7 +71,7 @@ E=$EVIDENCE_DIR
 printf '%s %s\n' "$uid" "$gid" > "$E/identity"
 printf '%s\n' "${identity[4]}" > "$E/authorization.json"
 nonce=$(/usr/bin/cat /proc/sys/kernel/random/uuid)
-units=("sparehash-task3-$nonce-legacy.service" "sparehash-task3-$nonce-version.service" "sparehash-task3-$nonce-dry-run.service")
+units=("surplushash-task3-$nonce-legacy.service" "surplushash-task3-$nonce-version.service" "surplushash-task3-$nonce-dry-run.service")
 owned=0
 finish() {
     local result=$? clean=1 unit

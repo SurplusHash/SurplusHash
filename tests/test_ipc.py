@@ -16,7 +16,7 @@ from collections.abc import Callable
 from typing import Final, final
 from unittest.mock import patch
 
-from sparehash import ipc
+from surplushash import ipc
 
 LOAD_JSON: Final[Callable[..., ipc.Document]] = json.loads
 
@@ -41,8 +41,8 @@ class IPCTests(unittest.TestCase):
         self.run_dir = self.root / "run"
         self.run_dir.mkdir(mode=0o700)
         self.path = self.run_dir / "control.sock"
-        self.stack.enter_context(patch.dict(os.environ, SPAREHASH_RUN_DIR=str(self.run_dir)))
-        _ = self.stack.enter_context(patch.object(grp, "getgrnam", return_value=grp.struct_group(("sparehash", "x", 12345, []))))
+        self.stack.enter_context(patch.dict(os.environ, SURPLUSHASH_RUN_DIR=str(self.run_dir)))
+        _ = self.stack.enter_context(patch.object(grp, "getgrnam", return_value=grp.struct_group(("surplushash", "x", 12345, []))))
         _ = self.stack.enter_context(patch.object(os, "fchown", side_effect=self.directory_owner))
         _ = self.stack.enter_context(patch.object(os, "chown", side_effect=self.socket_owner))
 

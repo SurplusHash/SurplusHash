@@ -22,7 +22,7 @@ GitHub Security Advisories. Do not open a public issue for a security bug.
 
 When reporting, include:
 
-- The SpareHash version or commit hash.
+- The SurplusHash version or commit hash.
 - Your Linux distribution and systemd version.
 - A clear description of the vulnerability and its impact.
 - Steps to reproduce, if possible.
@@ -34,16 +34,16 @@ report.
 
 ## Threat model and design
 
-SpareHash is designed around these security properties:
+SurplusHash is designed around these security properties:
 
-- **Root controller, unprivileged miner.** The controller (`sparehash.service`)
+- **Root controller, unprivileged miner.** The controller (`surplushash.service`)
   runs as root so it can read system power/thermal state, manage cgroups, and
-  authorize miner starts. The miner (`sparehash-xmrig.service`) always runs as
+  authorize miner starts. The miner (`surplushash-xmrig.service`) always runs as
   the dedicated `xmrig` user and never as root.
 
 - **Controller is the sole mining-start authority.** Every miner start is authorized through
   an `ExecCondition` that asks the running controller for a fresh,
-  generation-scoped permission. A direct `systemctl start sparehash-xmrig.service`
+  generation-scoped permission. A direct `systemctl start surplushash-xmrig.service`
   succeeds only when the controller would have started mining anyway.
 
 - **Fail-closed.** If the controller crashes, is killed, or cannot determine a
@@ -87,7 +87,7 @@ SpareHash is designed around these security properties:
   Native launchers use isolated Python with site initialization disabled.
 
 - **No network exposure.** The XMRig HTTP API is bound to `127.0.0.1` only.
-  SpareHash does not open firewall ports, change DNS settings, or run a public
+  SurplusHash does not open firewall ports, change DNS settings, or run a public
   service.
 
 - **No privileged optimisation.** MSR access, kernel modules, sysctl drop-ins,
@@ -112,26 +112,26 @@ SpareHash is designed around these security properties:
 - Tampering with the XMRig download/verification chain.
 - Tampering with application release discovery, archive verification or recovery.
 - Control-socket authorization flaws.
-- Path traversal or symlink attacks against SpareHash-managed paths.
+- Path traversal or symlink attacks against SurplusHash-managed paths.
 
 ## What is not considered a vulnerability
 
-- A user with root access can disable SpareHash entirely. This is expected;
+- A user with root access can disable SurplusHash entirely. This is expected;
   root is trusted.
-- A user who can edit `/etc/sparehash/config.toml` (root or sparehash group)
+- A user who can edit `/etc/surplushash/config.toml` (root or surplushash group)
   can change the pool or wallet. File permissions deliberately restrict this.
-- A gaming user in the `sparehash` group can issue `gaming-start` and block
+- A gaming user in the `surplushash` group can issue `gaming-start` and block
   mining. Gaming users are trusted by design.
 - Mining profitability, electricity cost, or pool-side security are outside the
-  scope of SpareHash.
+  scope of SurplusHash.
 
 ## Verification
 
 You can verify the XMRig verification chain independently:
 
 ```bash
-python3 -m sparehash.xmrig --selfcheck
-python3 -m sparehash.xmrig_release --selfcheck
+python3 -m surplushash.xmrig --selfcheck
+python3 -m surplushash.xmrig_release --selfcheck
 ```
 
 These commands fetch upstream metadata only; they do not install or execute any

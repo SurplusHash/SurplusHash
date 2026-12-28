@@ -4,9 +4,9 @@ from dataclasses import replace
 
 import pytest
 
-from sparehash.config import Config, Gaming
-from sparehash.preflight import HostFacts, evaluate
-from sparehash.sysdetect import Capabilities
+from surplushash.config import Config, Gaming
+from surplushash.preflight import HostFacts, evaluate
+from surplushash.sysdetect import Capabilities
 
 
 @pytest.fixture

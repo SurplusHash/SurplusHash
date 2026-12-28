@@ -12,10 +12,10 @@ from pathlib import Path
 from typing import final
 from unittest import mock
 
-from sparehash import __main__, runtime_spec
-from sparehash.controller_io import Job, Observation, Ports, SampleId
-from sparehash.runtime import Lifecycle, initialize
-from sparehash.state import BlockerState
+from surplushash import __main__, runtime_spec
+from surplushash.controller_io import Job, Observation, Ports, SampleId
+from surplushash.runtime import Lifecycle, initialize
+from surplushash.state import BlockerState
 
 
 @final
@@ -54,8 +54,8 @@ class RuntimeTests(unittest.TestCase):
         # Given
         account = pwd.struct_passwd(("xmrig", "x", 996, 984, "", "/nonexistent", "/usr/sbin/nologin"))
         document = json.dumps({"generation": 1, "mode": "exec-anything", "binary": "/bin/sh", "config": "/tmp/config"}).encode()
-        with (mock.patch("sparehash.runtime_spec.os.geteuid", return_value=996),
-              mock.patch("sparehash.runtime_spec.pwd.getpwnam", return_value=account),
+        with (mock.patch("surplushash.runtime_spec.os.geteuid", return_value=996),
+              mock.patch("surplushash.runtime_spec.pwd.getpwnam", return_value=account),
               mock.patch.object(runtime_spec, "protected", return_value=document)):
             # When
             result = runtime_spec.miner()

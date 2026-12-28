@@ -16,11 +16,11 @@ from pathlib import Path
 from typing import final
 from unittest import mock
 
-from sparehash import install, lifecycle
-from sparehash.controller import Controller
-from sparehash.controller_io import Completion, Observation, Ports
-from sparehash.lifecycle_lease import LEASE_PATH, ActiveLease, LeaseError, LeaseStore
-from sparehash.state import BlockerState
+from surplushash import install, lifecycle
+from surplushash.controller import Controller
+from surplushash.controller_io import Completion, Observation, Ports
+from surplushash.lifecycle_lease import LEASE_PATH, ActiveLease, LeaseError, LeaseStore
+from surplushash.state import BlockerState
 
 from tests.controller_fixtures import FakePorts
 
@@ -56,10 +56,10 @@ class ReinstallClearTests(unittest.TestCase):
     def run_install(self, *flags: str) -> tuple[int, str]:
         """Run install.main on the fixture latch, stopping at the first probe."""
         captured = io.StringIO()
-        with (mock.patch("sparehash.lifecycle.LIFECYCLE_PATH", self.latch),
-              mock.patch("sparehash.install.Tree.read", return_value=None),
-              mock.patch("sparehash.install.platform.machine", return_value="x86_64"),
-              mock.patch("sparehash.install.Capabilities.detect", side_effect=OSError("injected stop")),
+        with (mock.patch("surplushash.lifecycle.LIFECYCLE_PATH", self.latch),
+              mock.patch("surplushash.install.Tree.read", return_value=None),
+              mock.patch("surplushash.install.platform.machine", return_value="x86_64"),
+              mock.patch("surplushash.install.Capabilities.detect", side_effect=OSError("injected stop")),
               redirect_stderr(captured)):
             code = install.main([*flags], geteuid=lambda: 0)
         return code, captured.getvalue()
@@ -74,7 +74,7 @@ class ReinstallClearTests(unittest.TestCase):
         self.assertFalse(lifecycle.is_retired(self.latch))
         # And a fresh controller starts uninhibited
         controller = self.fresh_controller()
-        with mock.patch("sparehash.lifecycle.LIFECYCLE_PATH", self.latch):
+        with mock.patch("surplushash.lifecycle.LIFECYCLE_PATH", self.latch):
             controller.start()
         self.assertFalse(controller.excluded)
         self.assertFalse(controller.stopping)
@@ -159,7 +159,7 @@ class ReinstallClearTests(unittest.TestCase):
         # When the sidecar path is derived beside it
         # Then it is exactly the durable lease record path
         self.assertEqual(lifecycle.LIFECYCLE_PATH.parent / LEASE_PATH.name, LEASE_PATH)
-        self.assertEqual(str(LEASE_PATH), "/var/lib/sparehash/lifecycle-lease.json")
+        self.assertEqual(str(LEASE_PATH), "/var/lib/surplushash/lifecycle-lease.json")
 
     def test_explicit_flag_clears_both_records_before_any_install_work(self) -> None:
         # Given a retired system with a completed uninstall hold

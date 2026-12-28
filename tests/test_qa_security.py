@@ -10,7 +10,7 @@ from unittest.mock import patch
 import pytest
 
 from qa import security_check as qa
-from sparehash import xmrig_verify as verify
+from surplushash import xmrig_verify as verify
 
 
 def test_api_accepts_when_only_miner_port_is_loopback() -> None:

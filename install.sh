@@ -1,5 +1,5 @@
 #!/bin/sh
-# SpareHash bootstrap launcher: fixed environment, no host mutation.
+# SurplusHash bootstrap launcher: fixed environment, no host mutation.
 set -eu
 PATH=/usr/sbin:/usr/bin:/sbin:/bin
 export PATH
@@ -11,12 +11,12 @@ export PYTHONDONTWRITEBYTECODE
 for variable in PYTHONHOME PYTHONPATH PYTHONSTARTUP PYTHONUSERBASE PYTHONEXECUTABLE PYTHONWARNINGS PYTHONSAFEPATH; do
     unset "$variable" 2>/dev/null || :
 done
-for variable in $(env | sed -n 's/^\(SPAREHASH_[A-Za-z0-9_]*\)=.*/\1/p'); do
+for variable in $(env | sed -n 's/^\(SURPLUSHASH_[A-Za-z0-9_]*\)=.*/\1/p'); do
     unset "$variable" 2>/dev/null || :
 done
 
 refuse() {
-    printf 'sparehash: %s\n' "$1" >&2
+    printf 'surplushash: %s\n' "$1" >&2
     exit 1
 }
 
@@ -34,10 +34,10 @@ python3 -I -S -B -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 1
 }
 
 # Fixed launcher-owned import root, derived only from this script's location.
-sparehash_source=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P) || refuse 'cannot resolve installer directory'
-source_package=$sparehash_source/sparehash
+surplushash_source=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P) || refuse 'cannot resolve installer directory'
+source_package=$surplushash_source/surplushash
 [ -d "$source_package" ] && [ ! -L "$source_package" ] || refuse 'package source is missing or unsafe'
-PYTHONPATH=$sparehash_source
+PYTHONPATH=$surplushash_source
 export PYTHONPATH
 
 exec python3 -I -S -B "$source_package/__main__.py" install "$@"

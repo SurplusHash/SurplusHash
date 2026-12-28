@@ -1,4 +1,4 @@
-# SpareHash v0.4.0 release preparation
+# SurplusHash v0.4.0 release preparation
 
 **Experimental/Beta; not yet tagged or published.** The dependency-aware
 deployment implementation is prepared for release. No architecture changes are
@@ -19,8 +19,8 @@ included in this release preparation.
   imported directly from a ZIP. Native extensions and unsupported wheel layouts
   are rejected. Development dependencies such as Hypothesis are not shipped.
 - A one-time fresh installation is required. There is no backward-compatible
-  migration or in-place installer upgrade from earlier releases. Remove an
-  earlier installation using its supported uninstall command, then install
+  migration or in-place installer upgrade from earlier releases. Uninstall any previous SpareHash installation using its original uninstall
+  mechanism, then install
   v0.4.0 fresh. Configuration is retained by default during removal.
 
 ## Validation and release boundary
@@ -49,16 +49,16 @@ git switch --detach RELEASE_COMMIT
 test -z "$(git status --porcelain --untracked-files=normal)"
 test "$(git rev-parse HEAD)" = "RELEASE_COMMIT"
 git tag -s -u 23E9CE0E1C95324190571379766F2AE440E1019A \
-  -m "SpareHash v0.4.0" v0.4.0
+  -m "SurplusHash v0.4.0" v0.4.0
 git push origin refs/tags/v0.4.0
 python3 qa/build_release.py --tag v0.4.0 \
   --sign 23E9CE0E1C95324190571379766F2AE440E1019A --output dist
-gpg --verify dist/sparehash-0.4.0-bundle-v2.tar.gz.asc \
-  dist/sparehash-0.4.0-bundle-v2.tar.gz
-gh release create v0.4.0 --draft --prerelease --title "SpareHash v0.4.0" \
+gpg --verify dist/surplushash-0.4.0-bundle-v2.tar.gz.asc \
+  dist/surplushash-0.4.0-bundle-v2.tar.gz
+gh release create v0.4.0 --draft --prerelease --title "SurplusHash v0.4.0" \
   --notes "Experimental/Beta release. Requires a one-time fresh installation; no backward-compatible migration. Bundles locked pure Python runtime dependencies and supports signed dependency-aware application updates. Fresh native deployment VM lifecycle validation remains outstanding." \
-  dist/sparehash-0.4.0-bundle-v2.tar.gz \
-  dist/sparehash-0.4.0-bundle-v2.tar.gz.asc
+  dist/surplushash-0.4.0-bundle-v2.tar.gz \
+  dist/surplushash-0.4.0-bundle-v2.tar.gz.asc
 ```
 
 The build command requires a clean checkout at the exact tag and produces the
@@ -67,8 +67,8 @@ the wheel and sdist identify version `0.4.0` and that the native archive and
 signature both exist. Publish a GitHub draft release for tag `v0.4.0` with these
 required assets (the final command above creates the draft and uploads them):
 
-- `sparehash-0.4.0-bundle-v2.tar.gz`
-- `sparehash-0.4.0-bundle-v2.tar.gz.asc`
+- `surplushash-0.4.0-bundle-v2.tar.gz`
+- `surplushash-0.4.0-bundle-v2.tar.gz.asc`
 
 Do not attach or publish an old-format `-source.tar.gz` update asset for v0.4.
 Only publish the draft after maintainer review and explicit release approval.

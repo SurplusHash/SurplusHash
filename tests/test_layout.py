@@ -21,8 +21,8 @@ from pathlib import Path
 
 import pytest
 
-from sparehash import layout
-from sparehash.layout import LayoutKind, validate_handle
+from surplushash import layout
+from surplushash.layout import LayoutKind, validate_handle
 
 
 def _make_dir(path: Path, mode: int = 0o755) -> Path:

@@ -7,10 +7,10 @@ from pathlib import Path
 
 import pytest
 
-from sparehash import install_xmrig, systemd
-from sparehash.deployment import DeploymentError
-from sparehash.sysdetect import Capabilities
-from sparehash.xmrig_config import (
+from surplushash import install_xmrig, systemd
+from surplushash.deployment import DeploymentError
+from surplushash.sysdetect import Capabilities
+from surplushash.xmrig_config import (
     PROPERTIES,
     DryRunRequest,
     DryRunResult,
@@ -93,7 +93,7 @@ def test_etc_account_database_wins_over_altfiles() -> None:
 
 
 def test_accepts_owned_units_and_threads_expected_probe_uid() -> None:
-    # Given the rendered SpareHash units installed under a synthetic root
+    # Given the rendered SurplusHash units installed under a synthetic root
     units = systemd.render(capabilities())
     with tempfile.TemporaryDirectory() as tmp:
         root = unit_root(Path(tmp))
@@ -165,14 +165,14 @@ def test_rejects_unsafe_identity_or_units() -> None:
     # Missing ExecCondition/credential on our marked miner unit
     with tempfile.TemporaryDirectory() as tmp:
         root = unit_root(Path(tmp))
-        _ = (root / "etc/systemd/system/sparehash-xmrig.service").write_text(
+        _ = (root / "etc/systemd/system/surplushash-xmrig.service").write_text(
             systemd.MARKER + "\n[Service]\nType=simple\n", encoding="utf-8")
         with pytest.raises(systemd.UnitError):
             systemd.validate_units(root)
     # Unsafe ExecCondition path on an otherwise valid marked miner unit
     with tempfile.TemporaryDirectory() as tmp:
         root = unit_root(Path(tmp))
-        _ = (root / "etc/systemd/system/sparehash-xmrig.service").write_text(
+        _ = (root / "etc/systemd/system/surplushash-xmrig.service").write_text(
             systemd.MARKER + "\n[Service]\nExecCondition=+/usr/local/bin/other __authorize_miner__\n"
             f"{systemd.CREDENTIAL}\n", encoding="utf-8")
         with pytest.raises(systemd.UnitError):
@@ -180,7 +180,7 @@ def test_rejects_unsafe_identity_or_units() -> None:
     # Foreign drop-in that could weaken our units
     with tempfile.TemporaryDirectory() as tmp:
         root = unit_root(Path(tmp))
-        override = root / "etc/systemd/system/sparehash.service.d"
+        override = root / "etc/systemd/system/surplushash.service.d"
         override.mkdir()
         _ = (override / "override.conf").write_text("[Service]\n", encoding="utf-8")
         with pytest.raises(systemd.UnitError):

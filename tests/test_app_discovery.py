@@ -11,16 +11,16 @@ from unittest.mock import patch
 
 import pytest
 
-from sparehash import app_release as release
-from sparehash.__main__ import main
-from sparehash.xmrig_release import FetchError, ReleaseClient
+from surplushash import app_release as release
+from surplushash.__main__ import main
+from surplushash.xmrig_release import FetchError, ReleaseClient
 
 
 def entry(version: str, *, signed: bool = True, draft: bool = False) -> dict:
-    name = f"sparehash-{version}-bundle-v2.tar.gz"
+    name = f"surplushash-{version}-bundle-v2.tar.gz"
     names = [name, name + ".asc"] if signed else [name]
     return {"tag_name": f"v{version}", "draft": draft, "prerelease": True, "assets": [
-        {"name": n, "browser_download_url": f"https://github.com/barrelful/sparehash/releases/download/v{version}/{n}"}
+        {"name": n, "browser_download_url": f"https://github.com/SurplusHash/SurplusHash/releases/download/v{version}/{n}"}
         for n in names]}
 
 
@@ -63,12 +63,12 @@ def test_paginated_discovery_and_failure() -> None:
 
 def test_check_does_not_read_private_state_or_privilege(capsys) -> None:
     selected = release.select_release([entry("999.0.0")])
-    with patch("sparehash.cli_update.discover", return_value=selected), patch(
-        "sparehash.deployment.Tree.read", side_effect=AssertionError("no private reads"),
+    with patch("surplushash.cli_update.discover", return_value=selected), patch(
+        "surplushash.deployment.Tree.read", side_effect=AssertionError("no private reads"),
     ):
         assert main(["update", "--check"], geteuid=lambda: pytest.fail("no UID probe")) == 0
     assert "Update available" in capsys.readouterr().out
-    with patch("sparehash.cli_update.discover", side_effect=release.AppReleaseError("offline")):
+    with patch("surplushash.cli_update.discover", side_effect=release.AppReleaseError("offline")):
         assert main(["update", "--check"], geteuid=lambda: 1000) == 1
     assert "offline" in capsys.readouterr().err
 
@@ -81,12 +81,12 @@ def test_modes_are_exclusive(args) -> None:
 
 
 def make_archive(path: Path, extras: list[tarfile.TarInfo] | None = None, *, version: str = "0.3.1") -> None:
-    from sparehash.xmrig_ledger import UNIT_TEMPLATES
+    from surplushash.xmrig_ledger import UNIT_TEMPLATES
 
-    files = {"sparehash/__init__.py": f'__version__ = "{version}"\n'.encode(),
-             "sparehash/_build.py": f'COMMIT = "{"a" * 40}"\n'.encode(),
-             "sparehash/runtime-deps.zip": b"PK\x05\x06" + bytes(18),
-             "sparehash/__main__.py": b'raise AssertionError("never execute candidate")\n',
+    files = {"surplushash/__init__.py": f'__version__ = "{version}"\n'.encode(),
+             "surplushash/_build.py": f'COMMIT = "{"a" * 40}"\n'.encode(),
+             "surplushash/runtime-deps.zip": b"PK\x05\x06" + bytes(18),
+             "surplushash/__main__.py": b'raise AssertionError("never execute candidate")\n',
              **{f"systemd/{name}": b"fixture" for name in UNIT_TEMPLATES}}
     with tarfile.open(path, "w:gz") as archive:
         for name, data in files.items():
@@ -98,7 +98,7 @@ def make_archive(path: Path, extras: list[tarfile.TarInfo] | None = None, *, ver
 
 
 @pytest.mark.parametrize("name,kind", [("../outside", "file"), ("/outside", "file"), ("foo/../../outside", "file"),
-                                      ("sparehash/__init__.py", "file"), ("link", "symlink"),
+                                      ("surplushash/__init__.py", "file"), ("link", "symlink"),
                                       ("hard", "hardlink"), ("fifo", "fifo"), ("sparse", "sparse")])
 def test_unsafe_extraction_refuses(tmp_path: Path, name: str, kind: str) -> None:
     info = tarfile.TarInfo(name)
@@ -117,12 +117,12 @@ def test_valid_extraction_checks_identity_and_modes(tmp_path: Path) -> None:
     make_archive(archive)
     source = tmp_path / "source"
     assert release.extract_archive(archive, source) == ("0.3.1", "a" * 40)
-    assert (source / "sparehash/__main__.py").stat().st_mode & 0o777 == 0o644
+    assert (source / "surplushash/__main__.py").stat().st_mode & 0o777 == 0o644
     assert source.stat().st_mode & 0o777 == 0o700
 
 
 def test_actual_legacy_updater_rejects_bundle_v2(tmp_path: Path, monkeypatch) -> None:
-    from sparehash import xmrig_ledger
+    from surplushash import xmrig_ledger
 
     revision = "fea98463ab2bbfb23cb040ba8d91c7d91914e6c8"
     root = Path(__file__).resolve().parents[1]
@@ -132,7 +132,8 @@ def test_actual_legacy_updater_rejects_bundle_v2(tmp_path: Path, monkeypatch) ->
     def legacy(path: str) -> str:
         return subprocess.check_output(["git", "-C", str(root), "show", f"{revision}:{path}"], text=True)
 
-    namespace = {"__name__": "sparehash.legacy_bootstrap", "__package__": "sparehash"}
+    # These paths refer to the historical commit, before the project rename.
+    namespace = {"__name__": "surplushash.legacy_bootstrap", "__package__": "surplushash"}
     monkeypatch.setattr(xmrig_ledger, "PACKAGE_LEAF", re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,63}\.py"))
     exec(compile(legacy("sparehash/bootstrap.py"), "legacy-bootstrap", "exec"), namespace)
     source = tmp_path / "source"
@@ -142,7 +143,7 @@ def test_actual_legacy_updater_rejects_bundle_v2(tmp_path: Path, monkeypatch) ->
     (source / "sparehash/runtime-deps.zip").write_bytes(b"PK\x05\x06" + bytes(18))
     with pytest.raises(Exception, match="unexpected package entry"):
         namespace["_collect_source"](source, 128)
-    old_release = {"__name__": "sparehash.app_release", "__package__": "sparehash"}
+    old_release = {"__name__": "surplushash.app_release", "__package__": "surplushash"}
     exec(compile(legacy("sparehash/app_release.py"), "legacy-release", "exec"), old_release)
     with pytest.raises(old_release["AppReleaseError"], match="No published"):
         old_release["select_release"]([entry("0.4.0")])

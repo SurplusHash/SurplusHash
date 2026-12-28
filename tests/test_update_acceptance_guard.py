@@ -11,4 +11,4 @@ def test_update_vm_driver_requires_explicit_disposable_approval() -> None:
                              "--source-sha256", "0" * 64],
                             env={"PATH": os.defpath}, capture_output=True, text=True, timeout=10, check=False)
     assert result.returncode == 2
-    assert "SPAREHASH_QA_DISPOSABLE_VM=YES required" in result.stderr
+    assert "SURPLUSHASH_QA_DISPOSABLE_VM=YES required" in result.stderr

@@ -14,8 +14,8 @@ from functools import partial
 from pathlib import Path
 from unittest.mock import patch
 
-from sparehash import systemd
-from sparehash.sysdetect import FIXED_PATH, Capabilities
+from surplushash import systemd
+from surplushash.sysdetect import FIXED_PATH, Capabilities
 
 
 def capabilities() -> Capabilities:
@@ -42,25 +42,25 @@ class UnitTests(unittest.TestCase):
                                            load_credential=credential)
                             # When
                             units = systemd.render(caps)
-                            service = parsed(units["sparehash-xmrig.service"])["Service"]
+                            service = parsed(units["surplushash-xmrig.service"])["Service"]
                             # Then
                             weights = hierarchy == "cgroup2" and idle
                             self.assertEqual(service.get("CPUWeight"), "idle" if weights else None)
                             self.assertEqual(service.get("IOWeight"), "1" if weights else None)
                             self.assertEqual(service.get("LoadCredential"),
-                                             "xmrig.json:/etc/sparehash/xmrig.json" if credential and version == 252 else None)
+                                             "xmrig.json:/etc/surplushash/xmrig.json" if credential and version == 252 else None)
 
     def test_controller_when_rendered(self) -> None:
         # Given / When
-        unit = parsed(systemd.render(capabilities())["sparehash.service"])
+        unit = parsed(systemd.render(capabilities())["surplushash.service"])
         # Then
         self.assertEqual(dict(unit["Unit"]), {k.lower(): v for k, v in {
-            "Description": "SpareHash controller", "StartLimitIntervalSec": "10min", "StartLimitBurst": "10"}.items()})
+            "Description": "SurplusHash controller", "StartLimitIntervalSec": "10min", "StartLimitBurst": "10"}.items()})
         self.assertEqual(dict(unit["Service"]), {k.lower(): v for k, v in {
             "Type": "notify", "NotifyAccess": "main", "TimeoutStartSec": "30s", "User": "root", "Group": "root",
-            "ExecStart": "/usr/local/bin/sparehash __controller__",
-            "ExecStopPost": "/usr/local/bin/sparehash __cleanup__", "Restart": "on-failure", "RestartSec": "5s",
-            "StateDirectory": "sparehash", "RuntimeDirectory": "sparehash sparehash-miner",
+            "ExecStart": "/usr/local/bin/surplushash __controller__",
+            "ExecStopPost": "/usr/local/bin/surplushash __cleanup__", "Restart": "on-failure", "RestartSec": "5s",
+            "StateDirectory": "surplushash", "RuntimeDirectory": "surplushash surplushash-miner",
             "RuntimeDirectoryMode": "0711", "RuntimeDirectoryPreserve": "yes",
             "Environment": "PYTHONDONTWRITEBYTECODE=1",
             "NoNewPrivileges": "yes", "ProtectSystem": "strict",
@@ -69,18 +69,18 @@ class UnitTests(unittest.TestCase):
 
     def test_miner_when_rendered(self) -> None:
         # Given / When
-        unit = parsed(systemd.render(capabilities())["sparehash-xmrig.service"])
+        unit = parsed(systemd.render(capabilities())["surplushash-xmrig.service"])
         # Then
         self.assertEqual(dict(unit["Unit"]), {k.lower(): v for k, v in {
-            "Description": "SpareHash unprivileged XMRig", "BindsTo": "sparehash.service",
-            "After": "sparehash.service network-online.target", "Wants": "network-online.target",
+            "Description": "SurplusHash unprivileged XMRig", "BindsTo": "surplushash.service",
+            "After": "surplushash.service network-online.target", "Wants": "network-online.target",
             "StartLimitIntervalSec": "10min", "StartLimitBurst": "5"}.items()})
         self.assertEqual(dict(unit["Service"]), {k.lower(): v for k, v in {
             "Type": "simple", "User": "xmrig", "Group": "xmrig",
-            "ExecCondition": "+/usr/local/bin/sparehash __authorize_miner__",
-            "ExecStart": "/usr/local/bin/sparehash __miner_exec__", "Restart": "on-failure", "RestartSec": "30s",
+            "ExecCondition": "+/usr/local/bin/surplushash __authorize_miner__",
+            "ExecStart": "/usr/local/bin/surplushash __miner_exec__", "Restart": "on-failure", "RestartSec": "30s",
             "Nice": "19", "CPUSchedulingPolicy": "idle", "IOSchedulingClass": "idle", "CPUWeight": "idle",
-            "IOWeight": "1", "LoadCredential": "xmrig.json:/etc/sparehash/xmrig.json", "OOMScoreAdjust": "500",
+            "IOWeight": "1", "LoadCredential": "xmrig.json:/etc/surplushash/xmrig.json", "OOMScoreAdjust": "500",
             "Environment": "PYTHONDONTWRITEBYTECODE=1", "NoNewPrivileges": "yes", "ProtectSystem": "strict",
             "ProtectHome": "yes", "PrivateTmp": "yes", "PrivateDevices": "yes",
             "RestrictAddressFamilies": "AF_UNIX AF_INET AF_INET6", "RestrictNamespaces": "yes",
@@ -91,7 +91,7 @@ class UnitTests(unittest.TestCase):
     def test_foreign_units_when_marker_is_missing_or_not_first(self) -> None:
         # Given
         for name in (*systemd.UNIT_NAMES, "xmrig.service"):
-            for content in ("[Service]\n", "\n# Managed by SpareHash\n", "# Managed by SpareHash forged\n"):
+            for content in ("[Service]\n", "\n# Managed by SurplusHash\n", "# Managed by SurplusHash forged\n"):
                 with self.subTest(name=name, content=content), tempfile.TemporaryDirectory() as tmp:
                     directory = Path(tmp)
                     _ = (directory / name).write_text(content)
@@ -282,7 +282,7 @@ class AnalyzerTests(unittest.TestCase):
             root = Path(tmp)
             directory = root / "etc/systemd/system"
             directory.mkdir(parents=True)
-            binary = root / "usr/local/bin/sparehash"
+            binary = root / "usr/local/bin/surplushash"
             binary.parent.mkdir(parents=True)
             _ = binary.write_bytes(b"Analyzer-only executable-presence fixture; never executed\n")
             binary.chmod(0o755)

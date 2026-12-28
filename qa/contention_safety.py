@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any
 
 Row = dict[str, Any]
-UNITS = ("sparehash.service", "sparehash-xmrig.service")
+UNITS = ("surplushash.service", "surplushash-xmrig.service")
 CGROUP = Path("/sys/fs/cgroup")
 PROPERTIES = ("Id", "LoadState", "ActiveState", "SubState", "MainPID", "InvocationID",
               "ControlGroup", "CPUWeight", "CPUSchedulingPolicy", "Nice", "CPUAccounting", "Delegate")
@@ -223,9 +223,9 @@ def _inventory_digest(files: dict[str, bytes]) -> str:
     return hashlib.sha256(json.dumps(hashes, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
-def installed_identity(repo: Path, installed: Path = Path("/opt/sparehash/src"), expected_uid: int = 0) -> Row:
+def installed_identity(repo: Path, installed: Path = Path("/opt/surplushash/src"), expected_uid: int = 0) -> Row:
     """Hash only known public source files; never read manifests/configs/secrets."""
-    allowed = [str(path.relative_to(repo)) for folder, pattern in (("sparehash", "*.py"), ("systemd", "*.in"))
+    allowed = [str(path.relative_to(repo)) for folder, pattern in (("surplushash", "*.py"), ("systemd", "*.in"))
                for path in sorted((repo / folder).glob(pattern))]
     if not allowed:
         return {"available": False, "reason": "Tool checkout lacks the public source inventory"}
@@ -236,7 +236,7 @@ def installed_identity(repo: Path, installed: Path = Path("/opt/sparehash/src"),
             # Bazzite's established atomic redirect is the sole accepted alias;
             # never accept arbitrary source-directory symlinks as version proof.
             redirect = Path("/opt").lstat()
-            if (installed != Path("/opt/sparehash/src") or resolved != Path("/var/opt/sparehash/src")
+            if (installed != Path("/opt/surplushash/src") or resolved != Path("/var/opt/surplushash/src")
                     or not stat.S_ISLNK(redirect.st_mode) or redirect.st_uid != expected_uid
                     or os.readlink("/opt") not in ("var/opt", "/var/opt")):
                 raise OSError("untrusted source redirect")
@@ -266,7 +266,7 @@ def installed_identity(repo: Path, installed: Path = Path("/opt/sparehash/src"),
     for ref in (OLD_COMMIT, "HEAD"):
         try:
             proc = subprocess.run(["git", "-c", "core.fsmonitor=false", "-C", str(repo),
-                                   "archive", "--format=tar", ref, "sparehash", "systemd"],
+                                   "archive", "--format=tar", ref, "surplushash", "systemd"],
                                   capture_output=True, timeout=5)
             if proc.returncode or len(proc.stdout) > 8 * 2**20:
                 continue

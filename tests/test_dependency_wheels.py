@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 
 from qa.dependency_wheels import verify_wheel
-from sparehash.xmrig_ledger import fixed_target, leaf_identity
+from surplushash.xmrig_ledger import fixed_target, leaf_identity
 
 
 def wheel(tmp_path: Path, name: str, member: str = "demo/__init__.py") -> tuple[Path, str]:
@@ -50,10 +50,10 @@ def test_rejects_native_wheel(tmp_path: Path) -> None:
 
 
 def test_receipt_vocabulary_allows_only_the_runtime_zip() -> None:
-    path = "/opt/sparehash/src/sparehash/runtime-deps.zip"
+    path = "/opt/surplushash/src/surplushash/runtime-deps.zip"
     assert leaf_identity(path) == "package-file:runtime-deps.zip"
     assert fixed_target("package-file:runtime-deps.zip") == (path, "file")
-    assert leaf_identity("/opt/sparehash/src/sparehash/other.zip") is None
+    assert leaf_identity("/opt/surplushash/src/surplushash/other.zip") is None
     assert fixed_target("package-file:../runtime-deps.zip") is None
 
 
@@ -116,7 +116,7 @@ wheels = [{{ url = "https://files.pythonhosted.org/sample-1.0-py3-none-any.whl",
     raw = io.BytesIO()
     with tarfile.open(fileobj=raw, mode="w") as archive:
         content = b'__version__ = "0.4.0"\n'
-        item = tarfile.TarInfo("sparehash/__init__.py")
+        item = tarfile.TarInfo("surplushash/__init__.py")
         item.size = len(content)
         archive.addfile(item, io.BytesIO(content))
     commit = "a" * 40
@@ -148,8 +148,8 @@ wheels = [{{ url = "https://files.pythonhosted.org/sample-1.0-py3-none-any.whl",
     monkeypatch.setattr(sys, "argv", ["build_release.py", "--commit", commit, "--sign", pin,
                                       "--output", str(tmp_path / "dist")])
     assert build_release.main() == 0
-    with tarfile.open(tmp_path / "dist/sparehash-0.4.0-bundle-v2.tar.gz") as archive:
-        payload = archive.extractfile("sparehash/runtime-deps.zip")
+    with tarfile.open(tmp_path / "dist/surplushash-0.4.0-bundle-v2.tar.gz") as archive:
+        payload = archive.extractfile("surplushash/runtime-deps.zip")
         assert payload is not None
         with zipfile.ZipFile(io.BytesIO(payload.read())) as bundle:
             assert bundle.read("sample/__init__.py") == b"version = '1.0'\n"

@@ -13,9 +13,9 @@ from unittest import mock
 
 import pytest
 
-from sparehash import config, install
-from sparehash.preflight import HostFacts as PreflightFacts
-from sparehash.sysdetect import Capabilities
+from surplushash import config, install
+from surplushash.preflight import HostFacts as PreflightFacts
+from surplushash.sysdetect import Capabilities
 from tests.install_fixture import capabilities
 
 WALLET = "4" + "1" * 94

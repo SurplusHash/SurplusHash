@@ -7,9 +7,9 @@ from unittest.mock import patch
 
 import pytest
 
-from sparehash import install
-from sparehash.config import Config
-from sparehash.preflight import HostFacts, evaluate
+from surplushash import install
+from surplushash.config import Config
+from surplushash.preflight import HostFacts, evaluate
 from tests.install_fixture import capabilities
 from tests.test_preflight_cli import _cfg, _patches
 

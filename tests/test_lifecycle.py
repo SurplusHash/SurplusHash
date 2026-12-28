@@ -1,4 +1,4 @@
-"""Tests for the durable lifecycle latch (sparehash.lifecycle)."""
+"""Tests for the durable lifecycle latch (surplushash.lifecycle)."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from sparehash.lifecycle import is_retired, retire, clear_retired, LIFECYCLE_PATH
+from surplushash.lifecycle import is_retired, retire, clear_retired, LIFECYCLE_PATH
 
 
 class TestLifecycleLatch(unittest.TestCase):
@@ -22,7 +22,7 @@ class TestLifecycleLatch(unittest.TestCase):
         self.test_lifecycle_path = Path(self.test_dir.name) / "lifecycle.json"
         # Patch the LIFECYCLE_PATH for tests
         self.path_patcher = patch(
-            "sparehash.lifecycle.LIFECYCLE_PATH", self.test_lifecycle_path
+            "surplushash.lifecycle.LIFECYCLE_PATH", self.test_lifecycle_path
         )
         self.path_patcher.start()
 
@@ -102,8 +102,8 @@ class TestLifecycleLatch(unittest.TestCase):
         self.assertIn("timestamp", content)
 
     def test_lifecycle_path_default(self) -> None:
-        """LIFECYCLE_PATH defaults to /var/lib/sparehash/lifecycle.json."""
-        self.assertEqual(str(LIFECYCLE_PATH), "/var/lib/sparehash/lifecycle.json")
+        """LIFECYCLE_PATH defaults to /var/lib/surplushash/lifecycle.json."""
+        self.assertEqual(str(LIFECYCLE_PATH), "/var/lib/surplushash/lifecycle.json")
 
 
 if __name__ == "__main__":

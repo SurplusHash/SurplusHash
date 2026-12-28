@@ -13,9 +13,9 @@ from unittest.mock import Mock, patch
 
 import pytest
 
-from sparehash.cli_uninstall import RemovalJournal
-from sparehash.deployment import DeploymentError, Tree
-from sparehash.install_manifest import StoreContext, locked_store
+from surplushash.cli_uninstall import RemovalJournal
+from surplushash.deployment import DeploymentError, Tree
+from surplushash.install_manifest import StoreContext, locked_store
 from tests.xmrig_layout_fixtures import Layout
 
 
@@ -26,9 +26,9 @@ def modules(monkeypatch):
 
 
 def bundle(stage, *, extra=None):
-    files = {"sparehash/__init__.py": b"", "sparehash/__main__.py": b"# public",
+    files = {"surplushash/__init__.py": b"", "surplushash/__main__.py": b"# public",
              "qa/recover_uninstall.py": b"# recover", "qa/recovery_stage.py": b"# gate",
-             "systemd/sparehash.service.in": b"# unit", "systemd/sparehash-xmrig.service.in": b"# unit"}
+             "systemd/surplushash.service.in": b"# unit", "systemd/surplushash-xmrig.service.in": b"# unit"}
     descriptor = {"schema": 1, "commit": "a" * 40, "original_commit": stage.ORIGINAL,
                   "original_files": {}, "original_shims": {},
                   "files": {name: hashlib.sha256(data).hexdigest() for name, data in files.items()}}
@@ -50,7 +50,7 @@ def test_bundle_refuses_untrusted_members_and_identity(modules, fault):
     _, stage = modules
     member = None
     if fault not in ("digest", "commit"):
-        member = tarfile.TarInfo({"traversal": "../escape", "symlink": "sparehash/linked.py",
+        member = tarfile.TarInfo({"traversal": "../escape", "symlink": "surplushash/linked.py",
                                   "duplicate": "bundle.json", "unexpected": "wallet.txt"}[fault])
         if fault == "symlink":
             member.type, member.linkname = tarfile.SYMTYPE, "/etc/passwd"

@@ -13,12 +13,12 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from sparehash import ipc, status
-from sparehash.__main__ import main
-from sparehash.config import Config
-from sparehash.power import Evidence, PowerSample
-from sparehash.status import decode_json as decode
-from sparehash.xmrig_config import ApiError, read_token
+from surplushash import ipc, status
+from surplushash.__main__ import main
+from surplushash.config import Config
+from surplushash.power import Evidence, PowerSample
+from surplushash.status import decode_json as decode
+from surplushash.xmrig_config import ApiError, read_token
 
 
 class PowerHelper:
@@ -74,7 +74,7 @@ class StatusTests(unittest.TestCase):
                                 (FileNotFoundError(), 'socket missing'),
                                 (ConnectionRefusedError(), 'connection refused'), (OSError(), 'connection error')):
             # Given
-            with self.subTest(expected=expected), patch('sparehash.ipc.socket.socket') as socket:
+            with self.subTest(expected=expected), patch('surplushash.ipc.socket.socket') as socket:
                 socket.return_value.__enter__.return_value.connect.side_effect = error
                 # When
                 with self.assertRaises(ipc.IPCError) as raised:
@@ -100,7 +100,7 @@ class StatusTests(unittest.TestCase):
         output = io.StringIO()
         provider = FixtureProvider(status.StatusSnapshot())
         # When
-        with patch('sparehash.status.LiveProvider.snapshot', provider.snapshot), contextlib.redirect_stdout(output):
+        with patch('surplushash.status.LiveProvider.snapshot', provider.snapshot), contextlib.redirect_stdout(output):
             code = main(['status', '--json'], geteuid=lambda: 0)
         # Then
         self.assertEqual(code, 3)
@@ -168,9 +168,9 @@ class StatusTests(unittest.TestCase):
         provider = status.LiveProvider(controller_reader=lambda: {'ok': True, 'ready': True},
                                        resolver=lambda host: True)
         evidence = (Evidence(True, 0), Evidence(True, 0), True, 0.179)
-        with patch('sparehash.status.read_sysfs', return_value=evidence), patch(
-            'sparehash.status.Helpers', PowerHelper
-        ), patch('sparehash.status.load', return_value=Config()):
+        with patch('surplushash.status.read_sysfs', return_value=evidence), patch(
+            'surplushash.status.Helpers', PowerHelper
+        ), patch('surplushash.status.load', return_value=Config()):
             # When
             snapshot = provider.snapshot()
         # Then
@@ -198,7 +198,7 @@ class StatusTests(unittest.TestCase):
             _ = (cgroup / 'cgroup.procs').write_text(f'{os.getpid()}\n')
             _ = (cgroup / 'cpu.weight').write_text('7\n')
             _ = (cgroup / 'cpu.idle').write_text('0\n')
-            with patch.object(Path, 'read_text', return_value='0::/system.slice/sparehash-xmrig.service\n'):
+            with patch.object(Path, 'read_text', return_value='0::/system.slice/surplushash-xmrig.service\n'):
                 # When
                 observed = status.scheduling(cgroup)
             # Then
@@ -212,7 +212,7 @@ class StatusTests(unittest.TestCase):
             'running': False, 'gaming': [[12345, True]], 'observation_age': 11,
             'reasons': {'gaming': 'stale'}}, resolver=lambda host: False)
         # When
-        with patch('sparehash.status.Helpers', PowerHelper), patch('sparehash.status.load', return_value=Config()):
+        with patch('surplushash.status.Helpers', PowerHelper), patch('surplushash.status.load', return_value=Config()):
             snapshot = provider.snapshot()
         # Then
         self.assertIsNotNone(snapshot.dns_hint)
@@ -273,7 +273,7 @@ class StatusTests(unittest.TestCase):
     def test_api_when_error_contains_token(self) -> None:
         # Given
         token = 'c' * 64
-        with patch('sparehash.xmrig_config.summary', side_effect=ApiError(1, token)):
+        with patch('surplushash.xmrig_config.summary', side_effect=ApiError(1, token)):
             # When
             result = status.miner_summary(1, lambda: token)
         # Then

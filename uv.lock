@@ -453,7 +453,7 @@ wheels = [
 ]
 
 [[package]]
-name = "sparehash"
+name = "surplushash"
 source = { editable = "." }
 dependencies = [
     { name = "urllib3" },

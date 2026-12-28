@@ -9,7 +9,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from unittest.mock import patch
 
-from sparehash.sysdetect import TIMEOUT_SECONDS, Capabilities
+from surplushash.sysdetect import TIMEOUT_SECONDS, Capabilities
 
 
 class FakeRunner:
@@ -41,7 +41,7 @@ class SysdetectTests(unittest.TestCase):
     def test_systemd_version_and_loadcredential(self) -> None:
         runner = FakeRunner({"systemctl --version": "systemd 250 (250.1)",
                              "systemctl show --property=LoadCredential": "LoadCredential="})
-        with self.fixture() as tmp, patch("sparehash.sysdetect.shutil.which", side_effect=lambda name, **_: "/usr/bin/" + name):
+        with self.fixture() as tmp, patch("surplushash.sysdetect.shutil.which", side_effect=lambda name, **_: "/usr/bin/" + name):
             result = Capabilities.detect(root=tmp, proc_root=Path(tmp) / "proc", environ={}, runner=runner)
         self.assertEqual(result.systemd_version, 250)
         self.assertTrue(result.load_credential)
@@ -72,7 +72,7 @@ class SysdetectTests(unittest.TestCase):
             supply.mkdir(parents=True)
             _ = (supply / "type").write_text("Mains\n")
             result = Capabilities.detect(root=tmp, proc_root=Path(tmp) / "proc", environ={}, runner=FakeRunner())
-            missing = Capabilities.detect(root=tmp, proc_root=Path(tmp) / "proc", environ={"SPAREHASH_SYSFS_ROOT": str(Path(tmp) / "absent")}, runner=FakeRunner())
+            missing = Capabilities.detect(root=tmp, proc_root=Path(tmp) / "proc", environ={"SURPLUSHASH_SYSFS_ROOT": str(Path(tmp) / "absent")}, runner=FakeRunner())
         self.assertFalse(result.battery_present)
         self.assertIsNone(missing.battery_present)
 
@@ -162,8 +162,8 @@ class SysdetectTests(unittest.TestCase):
             proc.mkdir(parents=True)
             _ = (proc / "mountinfo").write_text("1 0 0:1 / /sys/fs/cgroup rw - cgroup2 cgroup rw\n")
             def supported(env: Mapping[str, str]) -> bool:
-                return bool(env.get("SPAREHASH_SYSFS_ROOT"))
-            result = Capabilities.detect(root=root, proc_root=root / "proc", environ={"SPAREHASH_SYSFS_ROOT": str(root / "custom")},
+                return bool(env.get("SURPLUSHASH_SYSFS_ROOT"))
+            result = Capabilities.detect(root=root, proc_root=root / "proc", environ={"SURPLUSHASH_SYSFS_ROOT": str(root / "custom")},
                                          runner=FakeRunner(), euid=0, manager_probe=supported)
         self.assertTrue(result.cpuweight_idle)
 
@@ -218,7 +218,7 @@ class SysdetectTests(unittest.TestCase):
 
     def test_busctl_upower_property_parses_boolean(self) -> None:
         runner = FakeRunner({"busctl --system get-property org.freedesktop.UPower /org/freedesktop/UPower org.freedesktop.UPower OnBattery": "b true"})
-        with self.fixture() as tmp, patch("sparehash.sysdetect.shutil.which", side_effect=lambda name, **_: "/usr/bin/" + name):
+        with self.fixture() as tmp, patch("surplushash.sysdetect.shutil.which", side_effect=lambda name, **_: "/usr/bin/" + name):
             result = Capabilities.detect(root=tmp, proc_root=Path(tmp) / "proc", environ={}, runner=runner)
         self.assertTrue(result.upower_available)
         self.assertTrue(any("OnBattery" in " ".join(call[0]) for call in runner.calls))

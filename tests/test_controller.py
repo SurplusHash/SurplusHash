@@ -12,11 +12,11 @@ from pathlib import Path
 from typing import final
 from unittest.mock import patch
 
-from sparehash.__main__ import main
-from sparehash.controller import Controller
-from sparehash.controller_io import Action, Completion, Observation, Ports, Source, run_loop
-from sparehash.ipc import Command, DebugCommand, Gid, IPCError, Peer, Uid, Verb
-from sparehash.state import BLOCKERS, BlockerState
+from surplushash.__main__ import main
+from surplushash.controller import Controller
+from surplushash.controller_io import Action, Completion, Observation, Ports, Source, run_loop
+from surplushash.ipc import Command, DebugCommand, Gid, IPCError, Peer, Uid, Verb
+from surplushash.state import BLOCKERS, BlockerState
 
 from tests.controller_fixtures import ControllerFixture, FakePorts, ROOT
 from tests.controller_scenarios import ControllerScenarios as ControllerScenarios
@@ -226,7 +226,7 @@ class ControllerTests(ControllerFixture):
         self.running()
         # When / Then
         self.assertFalse(self.c.handle(Command(Verb.AUTHORIZE_START), Peer(Uid(1), Gid(1)))["ok"])
-        with patch("sparehash.controller_io.call", side_effect=IPCError("timeout")):
+        with patch("surplushash.controller_io.call", side_effect=IPCError("timeout")):
             self.assertEqual(main(["__authorize_miner__"], geteuid=lambda: 0), 1)
 
     def test_selector_when_safety_and_completion_ready_dispatches_safety_first(self) -> None:

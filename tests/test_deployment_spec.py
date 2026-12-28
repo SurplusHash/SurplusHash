@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from sparehash.deployment_spec import (
+from surplushash.deployment_spec import (
     DeploymentSpec,
     DeploymentSpecError,
     inventory_digest,
@@ -21,7 +21,7 @@ from sparehash.deployment_spec import (
     validate,
 )
 
-MODULE = Path(__file__).resolve().parent.parent / "sparehash" / "deployment_spec.py"
+MODULE = Path(__file__).resolve().parent.parent / "surplushash" / "deployment_spec.py"
 
 
 def _write(path: Path, text: str) -> None:
@@ -31,9 +31,9 @@ def _write(path: Path, text: str) -> None:
 
 def _tree(tmp_path: Path, name: str) -> Path:
     root = tmp_path / name
-    _write(root / "sparehash" / "__init__.py", "VERSION = '0.2.0'\n")
-    _write(root / "sparehash" / "controller.py", "def main() -> None:\n    pass\n")
-    _write(root / "systemd" / "sparehash.service.in", "[Service]\nExecStart=@BIN@\n")
+    _write(root / "surplushash" / "__init__.py", "VERSION = '0.2.0'\n")
+    _write(root / "surplushash" / "controller.py", "def main() -> None:\n    pass\n")
+    _write(root / "systemd" / "surplushash.service.in", "[Service]\nExecStart=@BIN@\n")
     return root
 
 
@@ -45,10 +45,10 @@ def _spec(root: Path) -> DeploymentSpec:
         payload_version="0.2.0",
         inventory_digest=inventory_digest(root),
         runtime_paths={
-            "source": Path("/opt/sparehash/src"),
+            "source": Path("/opt/surplushash/src"),
             "binary": Path("/opt/xmrig/current/xmrig"),
-            "public_config": Path("/etc/sparehash/config.toml"),
-            "deployment": Path("/etc/sparehash/deployment.json"),
+            "public_config": Path("/etc/surplushash/config.toml"),
+            "deployment": Path("/etc/surplushash/deployment.json"),
         },
         integrity_refs={"source": "a" * 64, "binary": "b" * 64},
         capabilities={"load_credential": True, "cgroup2": True},
@@ -124,7 +124,7 @@ def test_rejects_foreign_or_unsafe_description(tmp_path: Path) -> None:
     # inventory digest drift after a payload byte changes
     drift_root = _tree(tmp_path, "drift")
     drift_spec = _spec(drift_root)
-    _write(drift_root / "sparehash" / "controller.py", "def main() -> None:\n    return None\n")
+    _write(drift_root / "surplushash" / "controller.py", "def main() -> None:\n    return None\n")
     with pytest.raises(DeploymentSpecError):
         validate(drift_spec, drift_root)
 

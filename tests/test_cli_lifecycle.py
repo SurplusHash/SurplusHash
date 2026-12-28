@@ -8,11 +8,11 @@ from collections.abc import Callable
 from typing import final
 from unittest import mock
 
-from sparehash import cli_lifecycle, ipc
-from sparehash.controller_io import Generation
-from sparehash.xmrig_install import InstallContext, InstallError, InstallRequest, Installed, ReleaseArtifacts
-from sparehash.xmrig_manifest import Manifest
-from sparehash.xmrig_paths import PathTrust
+from surplushash import cli_lifecycle, ipc
+from surplushash.controller_io import Generation
+from surplushash.xmrig_install import InstallContext, InstallError, InstallRequest, Installed, ReleaseArtifacts
+from surplushash.xmrig_manifest import Manifest
+from surplushash.xmrig_paths import PathTrust
 
 TOKEN = "a" * 64
 REQUEST = "b" * 32

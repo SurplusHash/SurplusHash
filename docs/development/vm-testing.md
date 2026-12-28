@@ -1,5 +1,9 @@
 # SpareHash VM testing environment
 
+> Historical lab records and commands below retain the original SpareHash
+> names and host paths. Current product names are SurplusHash and `surplushash`;
+> historical commands do not describe the renamed 0.4.0 installation.
+
 This document describes the disposable-virtual-machine environment used to run
 destructive SpareHash installation, upgrade, uninstallation and lifecycle tests.
 It is the standard integration-testing environment for SpareHash development.

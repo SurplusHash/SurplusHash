@@ -15,8 +15,8 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from unittest.mock import patch
 
-from sparehash.config import Api, Config, Cpu, Pool, Xmrig
-from sparehash.xmrig_config import (
+from surplushash.config import Api, Config, Cpu, Pool, Xmrig
+from surplushash.xmrig_config import (
     PROPERTIES, ApiError, DryRunRequest, DryRunResult, JsonObject, RenderError,
     new_token, read_token, render_config, summary, validate_rendered, write_xmrig_json,
 )
@@ -44,7 +44,7 @@ class RecordingRunner:
 
 class ConfigTests(unittest.TestCase):
     token: str = new_token()
-    missing: Path = Path("/nonexistent-sparehash-fixture/xmrig")
+    missing: Path = Path("/nonexistent-surplushash-fixture/xmrig")
     cfg: Config = Config(wallet="wallet", donate_level=3,
                          pool=Pool("pool.example", 443, True, "worker"), api=Api(39001))
 
@@ -85,7 +85,7 @@ class ConfigTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             dest = Path(directory) / "xmrig.json"
             cfg = replace(self.cfg, xmrig=Xmrig(str(self.missing)))
-            with patch("sparehash.xmrig_config.grp.getgrnam", return_value=grp.struct_group(("sparehash", "x", os.getgid(), []))), patch("sparehash.xmrig_config.os.fchown") as owner:
+            with patch("surplushash.xmrig_config.grp.getgrnam", return_value=grp.struct_group(("surplushash", "x", os.getgid(), []))), patch("surplushash.xmrig_config.os.fchown") as owner:
                 # When
                 write_xmrig_json(cfg, self.token, dest)
             # Then
@@ -99,7 +99,7 @@ class ConfigTests(unittest.TestCase):
         # Given
         with tempfile.TemporaryDirectory() as directory:
             dest = Path(directory) / "xmrig.json"
-            with patch("sparehash.xmrig_config.grp.getgrnam", return_value=grp.struct_group(("sparehash", "x", os.getgid(), []))), patch("sparehash.xmrig_config.os.fchown", side_effect=PermissionError):
+            with patch("surplushash.xmrig_config.grp.getgrnam", return_value=grp.struct_group(("surplushash", "x", os.getgid(), []))), patch("surplushash.xmrig_config.os.fchown", side_effect=PermissionError):
                 # When / Then
                 with self.assertRaises(PermissionError):
                     write_xmrig_json(self.cfg, self.token, dest)

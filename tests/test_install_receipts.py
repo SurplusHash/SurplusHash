@@ -11,14 +11,14 @@ import unittest
 from pathlib import Path
 from typing import final
 
-from sparehash import install
-from sparehash.deployment import DeploymentError, Tree
-from sparehash.install_ledger import Ledger
-from sparehash.install_manifest import StoreContext, locked_store
-from sparehash.xmrig_ledger import PACKAGE_DIR, TEMPLATE_DIR, bootstrap_target, fixed_target, leaf_identity
-from sparehash.xmrig_layout import CollisionError
-from sparehash.xmrig_manifest import parse_manifest
-from sparehash.xmrig_remove import remove_leaf_receipts
+from surplushash import install
+from surplushash.deployment import DeploymentError, Tree
+from surplushash.install_ledger import Ledger
+from surplushash.install_manifest import StoreContext, locked_store
+from surplushash.xmrig_ledger import PACKAGE_DIR, TEMPLATE_DIR, bootstrap_target, fixed_target, leaf_identity
+from surplushash.xmrig_layout import CollisionError
+from surplushash.xmrig_manifest import parse_manifest
+from surplushash.xmrig_remove import remove_leaf_receipts
 
 PACKAGE = PACKAGE_DIR + "/"
 TEMPLATE = TEMPLATE_DIR + "/"
@@ -48,8 +48,8 @@ class ReceiptGrammarTests(unittest.TestCase):
     def test_fixed_target_maps_only_the_fixed_vocabulary(self) -> None:
         # Given / When / Then
         self.assertEqual(fixed_target("package-file:alpha.py"), (PACKAGE + "alpha.py", "file"))
-        self.assertEqual(fixed_target("unit-template:sparehash.service.in"), (TEMPLATE + "sparehash.service.in", "file"))
-        self.assertEqual(fixed_target("/opt/sparehash/src/sparehash"), ("/opt/sparehash/src/sparehash", "directory"))
+        self.assertEqual(fixed_target("unit-template:surplushash.service.in"), (TEMPLATE + "surplushash.service.in", "file"))
+        self.assertEqual(fixed_target("/opt/surplushash/src/surplushash"), ("/opt/surplushash/src/surplushash", "directory"))
         for rejected in ("package-file:../alpha.py", "package-file:alpha.txt", "package-file:sub/alpha.py",
                          "unit-template:other.in", "package-file:", "package-file:alpha.py/x", "/etc/passwd"):
             with self.subTest(rejected=rejected):
@@ -58,35 +58,35 @@ class ReceiptGrammarTests(unittest.TestCase):
     def test_leaf_identity_maps_exact_installed_leaves(self) -> None:
         # Given / When / Then
         self.assertEqual(leaf_identity(PACKAGE + "alpha.py"), "package-file:alpha.py")
-        self.assertEqual(leaf_identity(TEMPLATE + "sparehash-xmrig.service.in"), "unit-template:sparehash-xmrig.service.in")
+        self.assertEqual(leaf_identity(TEMPLATE + "surplushash-xmrig.service.in"), "unit-template:surplushash-xmrig.service.in")
         self.assertIsNone(leaf_identity(PACKAGE + "nested/alpha.py"))
         self.assertIsNone(leaf_identity(PACKAGE + "alpha.so"))
         self.assertIsNone(leaf_identity(TEMPLATE + "other.in"))
 
     def test_bootstrap_target_maps_only_shell_created_paths(self) -> None:
         # Given / When / Then
-        self.assertEqual(bootstrap_target("/opt/sparehash"), ("directory", "/opt/sparehash", 0o755))
+        self.assertEqual(bootstrap_target("/opt/surplushash"), ("directory", "/opt/surplushash", 0o755))
         self.assertEqual(bootstrap_target(PACKAGE_DIR), ("directory", PACKAGE_DIR, 0o755))
         self.assertEqual(bootstrap_target(TEMPLATE_DIR), ("directory", TEMPLATE_DIR, 0o755))
-        self.assertEqual(bootstrap_target("/usr/local/bin/sparehash"), ("file", "/usr/local/bin/sparehash", 0o755))
+        self.assertEqual(bootstrap_target("/usr/local/bin/surplushash"), ("file", "/usr/local/bin/surplushash", 0o755))
         self.assertEqual(bootstrap_target(PACKAGE + "alpha.py"), ("file", "package-file:alpha.py", 0o644))
-        self.assertEqual(bootstrap_target(TEMPLATE + "sparehash.service.in"),
-                         ("file", "unit-template:sparehash.service.in", 0o644))
-        for rejected in ("/var/lib/sparehash", "/etc/sparehash/config.toml",
-                         "/etc/systemd/system/sparehash.service", "/tmp/alpha.py", PACKAGE + "alpha.txt"):
+        self.assertEqual(bootstrap_target(TEMPLATE + "surplushash.service.in"),
+                         ("file", "unit-template:surplushash.service.in", 0o644))
+        for rejected in ("/var/lib/surplushash", "/etc/surplushash/config.toml",
+                         "/etc/systemd/system/surplushash.service", "/tmp/alpha.py", PACKAGE + "alpha.txt"):
             with self.subTest(rejected=rejected):
                 self.assertIsNone(bootstrap_target(rejected))
 
     def test_parse_manifest_accepts_typed_leaf_receipts(self) -> None:
         # Given
         text = document([artifact("package-file:alpha.py", PACKAGE + "alpha.py"),
-                         artifact("unit-template:sparehash.service.in", TEMPLATE + "sparehash.service.in")])
+                         artifact("unit-template:surplushash.service.in", TEMPLATE + "surplushash.service.in")])
         # When
         manifest = parse_manifest(text)
         # Then
         assert manifest is not None and manifest.installer is not None
         self.assertEqual([item.id for item in manifest.installer.artifacts],
-                         ["package-file:alpha.py", "unit-template:sparehash.service.in"])
+                         ["package-file:alpha.py", "unit-template:surplushash.service.in"])
 
     def test_parse_manifest_rejects_id_path_or_kind_drift(self) -> None:
         # Given
@@ -113,8 +113,8 @@ class ReceiptGrammarTests(unittest.TestCase):
 
 
 def make_tree(root: Path) -> Tree:
-    for name in ("opt", "opt/sparehash", "opt/sparehash/src", "opt/sparehash/src/sparehash",
-                 "opt/sparehash/src/systemd", "var/lib/sparehash"):
+    for name in ("opt", "opt/surplushash", "opt/surplushash/src", "opt/surplushash/src/surplushash",
+                 "opt/surplushash/src/systemd", "var/lib/surplushash"):
         (root / name).mkdir(parents=True, exist_ok=True)
     root.chmod(0o755)
     for path in sorted(root.rglob("*"), key=lambda item: len(item.parts)):
@@ -141,11 +141,11 @@ class BootstrapReceiptTests(unittest.TestCase):
     def test_bootstrap_records_only_declared_created_leaves(self) -> None:
         # Given
         alpha = self.write(PACKAGE + "alpha.py")
-        template = self.write(TEMPLATE + "sparehash.service.in")
+        template = self.write(TEMPLATE + "surplushash.service.in")
         ledger = Ledger(self.tree)
         ledger.initialize()
         # When
-        install.bootstrap(ledger, ("/opt/sparehash", "/opt/sparehash/src", PACKAGE_DIR, TEMPLATE_DIR, alpha, template))
+        install.bootstrap(ledger, ("/opt/surplushash", "/opt/surplushash/src", PACKAGE_DIR, TEMPLATE_DIR, alpha, template))
         # Then
         with locked_store(StoreContext(self.tree.trust)) as store:
             snapshot = store.read()
@@ -154,8 +154,8 @@ class BootstrapReceiptTests(unittest.TestCase):
         self.assertEqual(by_id["package-file:alpha.py"].path, alpha)
         self.assertTrue(by_id["package-file:alpha.py"].created)
         self.assertIsNotNone(by_id["package-file:alpha.py"].sha256)
-        self.assertEqual(by_id["unit-template:sparehash.service.in"].path, template)
-        self.assertEqual(by_id["/opt/sparehash/src/sparehash"].kind, "directory")
+        self.assertEqual(by_id["unit-template:surplushash.service.in"].path, template)
+        self.assertEqual(by_id["/opt/surplushash/src/surplushash"].kind, "directory")
 
     def test_bootstrap_leaves_created_false_when_path_not_declared(self) -> None:
         # Given an existing bootstrap directory that this invocation did not create
@@ -168,15 +168,15 @@ class BootstrapReceiptTests(unittest.TestCase):
             snapshot = store.read()
         assert snapshot is not None and snapshot.manifest.installer is not None
         by_id = {item.id: item for item in snapshot.manifest.installer.artifacts}
-        self.assertFalse(by_id["/opt/sparehash"].created)
+        self.assertFalse(by_id["/opt/surplushash"].created)
 
     def test_bootstrap_rejects_unbounded_target(self) -> None:
         # Given
         ledger = Ledger(self.tree)
         ledger.initialize()
         for name in ("/etc/passwd", PACKAGE + "alpha.sh", PACKAGE + "../alpha.py",
-                     "/var/lib/sparehash", "/etc/sparehash/config.toml",
-                     "/etc/systemd/system/sparehash.service"):
+                     "/var/lib/surplushash", "/etc/surplushash/config.toml",
+                     "/etc/systemd/system/surplushash.service"):
             with self.subTest(name=name), self.assertRaises(DeploymentError):
                 # When
                 install.bootstrap(ledger, (name,))
@@ -211,7 +211,7 @@ class BootstrapReceiptTests(unittest.TestCase):
         # Given an existing directory receipt recorded as not created
         ledger = Ledger(self.tree)
         ledger.initialize()
-        ledger.applied(0, (self.tree.receipt("/opt/sparehash", False),))
+        ledger.applied(0, (self.tree.receipt("/opt/surplushash", False),))
         # When the bootstrap re-observes it without declaring creation
         install.bootstrap(ledger, ())
         # Then provenance stays false
@@ -219,7 +219,7 @@ class BootstrapReceiptTests(unittest.TestCase):
             snapshot = store.read()
         assert snapshot is not None and snapshot.manifest.installer is not None
         by_id = {item.id: item for item in snapshot.manifest.installer.artifacts}
-        self.assertFalse(by_id["/opt/sparehash"].created)
+        self.assertFalse(by_id["/opt/surplushash"].created)
 
 
 @unittest.skipUnless(BWRAP is not None, "bwrap is required for the install.sh launcher test")
@@ -234,11 +234,11 @@ class BootstrapShellTests(unittest.TestCase):
     def test_install_sh_is_a_fixed_environment_launcher(self) -> None:
         # Given a repo copy whose final exec is replaced by an argument dump
         repo = self.root / "repo"
-        (repo / "sparehash").mkdir(parents=True)
+        (repo / "surplushash").mkdir(parents=True)
         (repo / "systemd").mkdir()
         for name in ("__init__.py", "__main__.py"):
-            _ = (repo / "sparehash" / name).write_text("value = 1\n")
-        for name in ("sparehash.service.in", "sparehash-xmrig.service.in"):
+            _ = (repo / "surplushash" / name).write_text("value = 1\n")
+        for name in ("surplushash.service.in", "surplushash-xmrig.service.in"):
             _ = (repo / "systemd" / name).write_text("[Unit]\n")
         source = (Path(__file__).resolve().parents[1] / "install.sh").read_text()
         executable = 'exec python3 -I -B "$source_package/__main__.py" install "$@"'

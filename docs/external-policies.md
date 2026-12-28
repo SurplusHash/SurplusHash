@@ -1,9 +1,9 @@
 # External mining policies
 
-SpareHash can require authorization from one or more Prometheus-compatible
+SurplusHash can require authorization from one or more Prometheus-compatible
 instant queries in addition to its native safety checks. It starts with every
 enabled policy unknown. Each policy must independently return a current
-authorization before SpareHash can start or continue mining.
+authorization before SurplusHash can start or continue mining.
 
 ## Configuration
 
@@ -83,7 +83,7 @@ HTTP stalls. It rejects late completions and revokes launch authorization before
 using the ordinary miner stop and cleanup flow. A stuck policy worker cannot
 consume the native monitoring or miner lifecycle workers.
 
-`sparehash status` and `sparehash status --json` show each policy's state,
+`surplushash status` and `surplushash status --json` show each policy's state,
 reason, observation age and remaining authorization. A status of `CLEAR` for one
 policy still requires every other policy and native safety check to permit mining.
 
@@ -103,7 +103,7 @@ PromQL's set operator `and` matches series by presence. A right-hand comparison
 with `bool` still emits a series with value zero, so it leaves a matching
 left-hand series in the result. In the memory example, only the authorization
 comparison uses `bool`. The right-hand guards filter unsuccessful matches out.
-Use independent SpareHash policies where that makes the authorization easier
+Use independent SurplusHash policies where that makes the authorization easier
 to verify.
 
 The pressure example is illustrative. For deployment, add matching availability,
@@ -116,7 +116,7 @@ mining gate.
 
 ## Deployment status
 
-urllib3 is SpareHash's first runtime dependency. The locked development
+urllib3 is SurplusHash's first runtime dependency. The locked development
 environment supplies it, and Hypothesis remains development-only. Native v0.4
 release archives bundle the locked production wheel in `runtime-deps.zip`;
 application updates carry that dependency bundle with the application. Runtime

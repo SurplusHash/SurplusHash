@@ -7,10 +7,10 @@ from pathlib import Path
 from typing import final
 from unittest.mock import patch
 
-from sparehash import gaming_ini as ini
-from sparehash import gaming_install
-from sparehash.gaming import User, UserError
-from sparehash.ipc import Uid
+from surplushash import gaming_ini as ini
+from surplushash import gaming_install
+from surplushash.gaming import User, UserError
+from surplushash.ipc import Uid
 
 
 @final
@@ -198,7 +198,7 @@ class IniTests(unittest.TestCase):
                     _ = ini.edit(ini.Home(home, os.getuid(), os.getgid()), enabled)
                 self.assertEqual((directory / ini.NAME).read_bytes(), b"replacement sentinel")
                 self.assertEqual((home / "moved" / ini.NAME).read_bytes(), starting)
-                self.assertFalse(any(p.name.startswith(".gamemode.ini.sparehash-") for p in (home / "moved").iterdir()))
+                self.assertFalse(any(p.name.startswith(".gamemode.ini.surplushash-") for p in (home / "moved").iterdir()))
 
     def test_edit_when_parent_swap_after_final_check_writes_only_pinned_inode(self) -> None:
         # Given / When / Then

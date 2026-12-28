@@ -18,10 +18,10 @@ from hypothesis import strategies as st
 from urllib3._collections import HTTPHeaderDict
 from urllib3.exceptions import ReadTimeoutError, SSLError
 
-from sparehash import config
-from sparehash.external_config import MAX_POLICIES, ExternalPolicy
-from sparehash.external_policy import MAX_BODY, Decision, Poll, PollWorkers, Prometheus
-from sparehash.external_policy import parse_response as parse_prometheus_response
+from surplushash import config
+from surplushash.external_config import MAX_POLICIES, ExternalPolicy
+from surplushash.external_policy import MAX_BODY, Decision, Poll, PollWorkers, Prometheus
+from surplushash.external_policy import parse_response as parse_prometheus_response
 
 POLICY = ExternalPolicy("memory", "https://monitor.example/api/v1/query", "memory_ok == bool 1", 5, 1, 12)
 
@@ -272,7 +272,7 @@ def test_worker_cannot_be_replaced_during_or_after_blocked_query(monkeypatch):
 
     provider.query.side_effect = query
     provider.close.side_effect = closed.set
-    monkeypatch.setattr("sparehash.external_policy.Prometheus", lambda _policy: provider)
+    monkeypatch.setattr("surplushash.external_policy.Prometheus", lambda _policy: provider)
     workers = PollWorkers((POLICY,), queue.put)
     try:
         assert workers.request(Poll(POLICY.name, 1, 0, 1))

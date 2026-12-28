@@ -28,11 +28,11 @@ from unittest.mock import patch
 
 import pytest
 
-from sparehash import config as config_module
-from sparehash import runtime
-from sparehash import xmrig_verify as verify
-from sparehash.controller import Controller
-from sparehash.controller_io import (
+from surplushash import config as config_module
+from surplushash import runtime
+from surplushash import xmrig_verify as verify
+from surplushash.controller import Controller
+from surplushash.controller_io import (
     Action,
     Completion,
     Job,
@@ -42,22 +42,22 @@ from sparehash.controller_io import (
     SampleId,
     authorize_miner,
 )
-from sparehash.deployment import DeploymentError, Tree, protected_digest
-from sparehash.install_ledger import Ledger
-from sparehash.install_manifest import StoreContext, StoreError, locked_store
-from sparehash.ipc import Command, Gid, IPCError, Peer, Uid, Verb
-from sparehash.state import BlockerState
-from sparehash.systemd import TEMPLATES, CollisionError, check_collisions
-from sparehash.xmrig_config import new_token, read_token, render_config, write_xmrig_json
-from sparehash.xmrig_layout import (
+from surplushash.deployment import DeploymentError, Tree, protected_digest
+from surplushash.install_ledger import Ledger
+from surplushash.install_manifest import StoreContext, StoreError, locked_store
+from surplushash.ipc import Command, Gid, IPCError, Peer, Uid, Verb
+from surplushash.state import BlockerState
+from surplushash.systemd import TEMPLATES, CollisionError, check_collisions
+from surplushash.xmrig_config import new_token, read_token, render_config, write_xmrig_json
+from surplushash.xmrig_layout import (
     InstallError,
     current_target,
     ensure_marker,
     open_managed_root,
     verify_binary,
 )
-from sparehash.xmrig_manifest import Manifest, VersionRecord, format_manifest, parse_manifest
-from sparehash.xmrig_paths import MARKER_NAME, PathTrust
+from surplushash.xmrig_manifest import Manifest, VersionRecord, format_manifest, parse_manifest
+from surplushash.xmrig_paths import MARKER_NAME, PathTrust
 
 MARKER_TEXT: Final = "/opt/xmrig"
 VERSION: Final = "xmrig-6.26.0"
@@ -88,7 +88,7 @@ def _tree(root: Path) -> Path:
     root.mkdir()
     os.chmod(root, 0o755)
     managed = _dirs(root, "opt", "xmrig")
-    _dirs(root, "var", "lib", "sparehash")
+    _dirs(root, "var", "lib", "surplushash")
     (managed / MARKER_NAME).write_text(MARKER_TEXT, encoding="utf-8")
     os.chmod(managed / MARKER_NAME, 0o600)
     version_dir = _dirs(managed, VERSION)
@@ -96,7 +96,7 @@ def _tree(root: Path) -> Path:
     binary.write_bytes(b"#!/bin/sh\nexit 0\n")
     os.chmod(binary, 0o755)
     (managed / "current").symlink_to(VERSION)
-    manifest = root / "var/lib/sparehash/install-manifest.json"
+    manifest = root / "var/lib/surplushash/install-manifest.json"
     manifest.write_text(MANIFEST, encoding="utf-8")
     os.chmod(manifest, 0o600)
     return root
@@ -105,7 +105,7 @@ def _tree(root: Path) -> Path:
 def _managed_paths(root: Path) -> tuple[PathTrust, Path, Path]:
     trust = PathTrust(root, os.getuid())
     marker = root / "opt/xmrig" / MARKER_NAME
-    manifest = root / "var/lib/sparehash/install-manifest.json"
+    manifest = root / "var/lib/surplushash/install-manifest.json"
     return trust, marker, manifest
 
 
@@ -121,7 +121,7 @@ def _traversal_substitution_attack(tmp_path: Path) -> None:
     root = _tree(tmp_path / "case")
     tree = Tree(root, os.getuid())
     with pytest.raises(DeploymentError), ExitStack() as stack:
-        tree.pin(stack, "/opt/xmrig/../var/lib/sparehash")
+        tree.pin(stack, "/opt/xmrig/../var/lib/surplushash")
 
 
 def _foreign_symlink_ancestor_attack(tmp_path: Path) -> None:
@@ -258,7 +258,7 @@ def _checksum_mismatch_attack(tmp_path: Path) -> None:
 
 
 def _non_loopback_api_attack(tmp_path: Path) -> None:
-    from sparehash.xmrig_config import ApiError, summary
+    from surplushash.xmrig_config import ApiError, summary
 
     with pytest.raises(ApiError):
         summary("192.168.1.10", 38087, new_token())
@@ -277,9 +277,9 @@ def _hostile_import_environment_attack(tmp_path: Path) -> None:
     environment = {
         "PYTHONPATH": str(tmp_path / "foreign"),
         "HOME": str(tmp_path / "foreign-home"),
-        "SPAREHASH_RUN_DIR": "/untrusted/run",
-        "SPAREHASH_HWMON_ROOT": "/untrusted/hwmon",
-        "SPAREHASH_STATE_FILE": str(tmp_path / "foreign-state"),
+        "SURPLUSHASH_RUN_DIR": "/untrusted/run",
+        "SURPLUSHASH_HWMON_ROOT": "/untrusted/hwmon",
+        "SURPLUSHASH_STATE_FILE": str(tmp_path / "foreign-state"),
     }
     with (
         patch.dict(os.environ, environment, clear=True),
@@ -293,7 +293,7 @@ def _hostile_import_environment_attack(tmp_path: Path) -> None:
         assert "NOTIFY_SOCKET missing" in errors.getvalue()
         assert all(
             name not in os.environ
-            for name in ("SPAREHASH_RUN_DIR", "SPAREHASH_HWMON_ROOT", "SPAREHASH_STATE_FILE")
+            for name in ("SURPLUSHASH_RUN_DIR", "SURPLUSHASH_HWMON_ROOT", "SURPLUSHASH_STATE_FILE")
         )
         load.assert_not_called()
 
@@ -357,19 +357,19 @@ def _stop_supersedes_queued_start(tmp_path: Path) -> None:
 
 
 def _authorize_miner_denied_without_controller(tmp_path: Path) -> None:
-    with patch("sparehash.controller_io.call", side_effect=IPCError("socket missing")):
+    with patch("surplushash.controller_io.call", side_effect=IPCError("socket missing")):
         assert authorize_miner() == 1
-    with patch("sparehash.controller_io.call", return_value={"ok": False}):
+    with patch("surplushash.controller_io.call", return_value={"ok": False}):
         assert authorize_miner() == 1
-    with patch("sparehash.controller_io.call", return_value={"ok": True}):
+    with patch("surplushash.controller_io.call", return_value={"ok": True}):
         assert authorize_miner() == 0
 
 
 def _miner_unit_requires_authorization(tmp_path: Path) -> None:
-    unit = (TEMPLATES / "sparehash-xmrig.service.in").read_text(encoding="utf-8")
-    assert "ExecCondition=+/usr/local/bin/sparehash __authorize_miner__" in unit
-    assert "ExecStart=/usr/local/bin/sparehash __miner_exec__" in unit
-    assert "BindsTo=sparehash.service" in unit
+    unit = (TEMPLATES / "surplushash-xmrig.service.in").read_text(encoding="utf-8")
+    assert "ExecCondition=+/usr/local/bin/surplushash __authorize_miner__" in unit
+    assert "ExecStart=/usr/local/bin/surplushash __miner_exec__" in unit
+    assert "BindsTo=surplushash.service" in unit
     assert "User=xmrig" in unit
     assert "[Install]" not in unit  # static unit: never enabled/started directly
 
@@ -377,7 +377,7 @@ def _miner_unit_requires_authorization(tmp_path: Path) -> None:
 def _foreign_unit_attack(tmp_path: Path) -> None:
     directory = tmp_path / "units"
     directory.mkdir()
-    (directory / "sparehash.service").write_text("#!/bin/sh\necho foreign\n", encoding="utf-8")
+    (directory / "surplushash.service").write_text("#!/bin/sh\necho foreign\n", encoding="utf-8")
     with pytest.raises(CollisionError):
         check_collisions(directory)
 
@@ -397,8 +397,8 @@ def _token_rotation_does_not_invalidate_receipt(tmp_path: Path) -> None:
         sort_keys=True,
     )
     rotated = document.replace(token_a, token_b)
-    assert protected_digest("/etc/sparehash/xmrig.json", document.encode()) == protected_digest(
-        "/etc/sparehash/xmrig.json", rotated.encode()
+    assert protected_digest("/etc/surplushash/xmrig.json", document.encode()) == protected_digest(
+        "/etc/surplushash/xmrig.json", rotated.encode()
     )
 
 
@@ -408,10 +408,10 @@ def _xmrig_json_published_0640(tmp_path: Path) -> None:
     token = new_token()
     with (
         patch(
-            "sparehash.xmrig_config.grp.getgrnam",
-            return_value=grp.struct_group(("sparehash", "x", os.getgid(), [])),
+            "surplushash.xmrig_config.grp.getgrnam",
+            return_value=grp.struct_group(("surplushash", "x", os.getgid(), [])),
         ),
-        patch("sparehash.xmrig_config.os.fchown"),
+        patch("surplushash.xmrig_config.os.fchown"),
     ):
         write_xmrig_json(cfg, token, destination)
     assert stat.S_IMODE(destination.stat().st_mode) == 0o640
@@ -447,7 +447,7 @@ def _valid_marker_and_manifest(tmp_path: Path) -> None:
 
 
 def _manifest_round_trip_preserves_created(tmp_path: Path) -> None:
-    from sparehash.xmrig_ledger import Artifact, Installer
+    from surplushash.xmrig_ledger import Artifact, Installer
 
     manifest = Manifest(
         "/opt/xmrig",
@@ -459,8 +459,8 @@ def _manifest_round_trip_preserves_created(tmp_path: Path) -> None:
             (),
             (
                 Artifact(
-                    "/etc/sparehash/config.toml",
-                    "/etc/sparehash/config.toml",
+                    "/etc/surplushash/config.toml",
+                    "/etc/surplushash/config.toml",
                     "file",
                     False,
                     0,
@@ -480,15 +480,15 @@ def _manifest_round_trip_preserves_created(tmp_path: Path) -> None:
 
 
 def _unowned_artifact_kept_created_false(tmp_path: Path) -> None:
-    from sparehash.xmrig_ledger import Artifact
+    from surplushash.xmrig_ledger import Artifact
 
     root = _tree(tmp_path / "case")
     ledger = Ledger(Tree(root, os.getuid()))
     ledger.initialize()
-    sequence = ledger.begin("/etc/sparehash/config.toml", "write-file")
+    sequence = ledger.begin("/etc/surplushash/config.toml", "write-file")
     artifact = Artifact(
-        "/etc/sparehash/config.toml",
-        "/etc/sparehash/config.toml",
+        "/etc/surplushash/config.toml",
+        "/etc/surplushash/config.toml",
         "file",
         False,
         os.getuid(),

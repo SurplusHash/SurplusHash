@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 SpareHash contributors
+
+"""Surplushash system service package."""
+
+__version__ = "0.4.0"

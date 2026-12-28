@@ -20,8 +20,8 @@ import time
 from pathlib import Path
 
 SOURCE = Path(__file__).resolve().parents[1]
-EVIDENCE = Path("/var/tmp/sparehash-v030-evidence")
-ARTIFACTS = Path("/var/tmp/sparehash-v030-artifacts")
+EVIDENCE = Path("/var/tmp/surplushash-v030-evidence")
+ARTIFACTS = Path("/var/tmp/surplushash-v030-artifacts")
 
 
 def main() -> int:
@@ -30,8 +30,8 @@ def main() -> int:
     parser.add_argument("--phase", choices=("before-reboot", "after-reboot"), required=True)
     parser.add_argument("--source-sha256", required=True)
     args = parser.parse_args()
-    if not args.yes or os.environ.get("SPAREHASH_QA_DISPOSABLE_VM") != "YES":
-        parser.error("explicit --yes and SPAREHASH_QA_DISPOSABLE_VM=YES required")
+    if not args.yes or os.environ.get("SURPLUSHASH_QA_DISPOSABLE_VM") != "YES":
+        parser.error("explicit --yes and SURPLUSHASH_QA_DISPOSABLE_VM=YES required")
     if os.geteuid() != 0 or Path("/proc/1/comm").read_text().strip() != "systemd":
         parser.error("root in a disposable systemd VM required")
     if any(path.name != "lo" for path in Path("/sys/class/net").iterdir()):
@@ -44,19 +44,19 @@ def main() -> int:
     sys.dont_write_bytecode = True
     sys.path.insert(0, str(SOURCE))
     from qa.release_smoke import Smoke, source_sha256
-    from sparehash import ipc, upgrade
-    from sparehash.deployment import Tree
+    from surplushash import ipc, upgrade
+    from surplushash.deployment import Tree
 
     if source_sha256(SOURCE) != args.source_sha256:
         parser.error("independent source digest mismatch")
     if args.phase == "before-reboot":
-        for path in ("/opt/sparehash", "/etc/sparehash", "/var/lib/sparehash", "/usr/local/bin/sparehash",
-                     "/usr/local/bin/xmrig", "/etc/systemd/system/sparehash.service"):
+        for path in ("/opt/surplushash", "/etc/surplushash", "/var/lib/surplushash", "/usr/local/bin/surplushash",
+                     "/usr/local/bin/xmrig", "/etc/systemd/system/surplushash.service"):
             if os.path.lexists(path):
                 parser.error("fresh VM required: " + path)
         smoke = Smoke(EVIDENCE, args.source_sha256)
         smoke.prepare()
-        smoke.run(["systemctl", "disable", "sparehash.service"])
+        smoke.run(["systemctl", "disable", "surplushash.service"])
         smoke.call({"cmd": "pause"})
         smoke.wait(smoke.stopped)
         saved = {name: hashlib.sha256(Path(name).read_bytes()).hexdigest() for name in upgrade.PRESERVED}
@@ -75,7 +75,7 @@ def main() -> int:
         smoke.sequence = 50
         smoke.children = []
         smoke.services_owned = True
-        smoke.drop = Path("/run/systemd/system/sparehash.service.d/s4-smoke.conf")
+        smoke.drop = Path("/run/systemd/system/surplushash.service.d/s4-smoke.conf")
         if smoke.result["source_sha256"] != args.source_sha256:
             parser.error("evidence identity mismatch")
         # A hard power-cycle can replay the fixture flag's deletion. It is test
@@ -88,13 +88,13 @@ def main() -> int:
         for name, expected in smoke.result["preserved"].items():
             assert hashlib.sha256(Path(name).read_bytes()).hexdigest() == expected, name
         assert hashlib.sha256(Path("/usr/local/bin/xmrig").read_bytes()).hexdigest() == smoke.result["miner_sha256"]
-        assert smoke.run(["systemctl", "is-enabled", "sparehash.service"], expected=1).strip() == "disabled"
+        assert smoke.run(["systemctl", "is-enabled", "surplushash.service"], expected=1).strip() == "disabled"
 
     def installed(version: str, active: bool) -> None:
         tree = Tree()
         upgrade.validate_live(tree, upgrade._manifest(tree))
         assert upgrade.identity(tree.path(upgrade.SOURCE))[0] == version
-        assert smoke.prop("sparehash.service", "ActiveState") == ("active" if active else "inactive")
+        assert smoke.prop("surplushash.service", "ActiveState") == ("active" if active else "inactive")
         assert smoke.empty()
         if active:
             row = ipc.call({"cmd": "status"}, timeout=1)
@@ -102,37 +102,37 @@ def main() -> int:
         preserved()
 
     def update(version: str, expected: int = 0) -> None:
-        smoke.run(["/usr/local/bin/sparehash", "update", "--from", str(ARTIFACTS / f"sparehash-{version}-source.tar.gz")],
+        smoke.run(["/usr/local/bin/surplushash", "update", "--from", str(ARTIFACTS / f"surplushash-{version}-source.tar.gz")],
                   expected=expected)
 
     try:
         if args.phase == "before-reboot":
             update("0.3.1")
             installed("0.3.1", True)
-            assert "v030 fixture 0.3.1" in Path("/etc/systemd/system/sparehash.service").read_text()
-            assert Path("/opt/sparehash/src/sparehash/v030_added.py").is_file()
-            assert not Path("/opt/sparehash/src/sparehash/v030_obsolete.py").exists()
+            assert "v030 fixture 0.3.1" in Path("/etc/systemd/system/surplushash.service").read_text()
+            assert Path("/opt/surplushash/src/surplushash/v030_added.py").is_file()
+            assert not Path("/opt/surplushash/src/surplushash/v030_obsolete.py").exists()
             smoke.check("1_signed_running_source_units_receipts")
             smoke.check("3_config_credentials_manual_active_boot_disabled_xmrig_preserved")
-            smoke.run(["systemctl", "stop", "sparehash.service"])
+            smoke.run(["systemctl", "stop", "surplushash.service"])
             update("0.3.2")
             installed("0.3.2", False)
             smoke.check("2_signed_stopped_remains_stopped")
-            original = ARTIFACTS / "sparehash-0.3.3-source.tar.gz"
+            original = ARTIFACTS / "surplushash-0.3.3-source.tar.gz"
             tampered = ARTIFACTS / "tampered.tar.gz"
             tampered.write_bytes(original.read_bytes() + b"tampered")
             Path(str(tampered) + ".asc").write_bytes(Path(str(original) + ".asc").read_bytes())
-            manifest = Path("/var/lib/sparehash/install-manifest.json").read_bytes()
-            smoke.run(["/usr/local/bin/sparehash", "update", "--from", str(tampered)], expected=1)
-            assert Path("/var/lib/sparehash/install-manifest.json").read_bytes() == manifest
+            manifest = Path("/var/lib/surplushash/install-manifest.json").read_bytes()
+            smoke.run(["/usr/local/bin/surplushash", "update", "--from", str(tampered)], expected=1)
+            assert Path("/var/lib/surplushash/install-manifest.json").read_bytes() == manifest
             assert tampered.read_bytes().endswith(b"tampered")
             installed("0.3.2", False)
             smoke.check("4_invalid_signature_before_live_or_service_changes")
-            smoke.run(["systemctl", "start", "sparehash.service"])
+            smoke.run(["systemctl", "start", "surplushash.service"])
             smoke.wait(lambda row: row.get("ready") and smoke.stopped(row))
             Path("/var/tmp/v030-interrupt-request").write_text("fixture-only fault\n")
             with (EVIDENCE / "interrupted-update.log").open("w") as output:
-                process = subprocess.Popen(["/usr/local/bin/sparehash", "update", "--from", str(original)],
+                process = subprocess.Popen(["/usr/local/bin/surplushash", "update", "--from", str(original)],
                                            stdout=output, stderr=subprocess.STDOUT)
                 deadline = time.monotonic() + 120
                 marker = Path("/var/tmp/v030-worker-pid")
@@ -155,22 +155,22 @@ def main() -> int:
             print("READY FOR LAB POWER-CYCLE", flush=True)
             return 0
         assert smoke.empty()
-        Path("/usr/local/bin/sparehash").unlink()
-        Path("/opt/sparehash/src/sparehash/__main__.py").unlink()
-        smoke.run(["/usr/bin/python3", "-I", "-B", "/opt/sparehash/.update-backup/src/sparehash/__main__.py",
+        Path("/usr/local/bin/surplushash").unlink()
+        Path("/opt/surplushash/src/surplushash/__main__.py").unlink()
+        smoke.run(["/usr/bin/python3", "-I", "-B", "/opt/surplushash/.update-backup/src/surplushash/__main__.py",
                    "update", "--recover"])
         installed("0.3.2", True)
-        smoke.run(["/usr/local/bin/sparehash", "update", "--recover"])
+        smoke.run(["/usr/local/bin/surplushash", "update", "--recover"])
         installed("0.3.2", True)
         smoke.check("5b_reboot_broken_cli_backup_recovery_repeat_no_rollback")
         update("0.3.4", expected=1)
         installed("0.3.2", True)
-        assert not Path("/var/lib/sparehash/update.json").exists()
+        assert not Path("/var/lib/surplushash/update.json").exists()
         smoke.check("6_signed_activation_failure_automatic_restore_prior_activity")
-        smoke.run(["/usr/local/bin/sparehash", "uninstall"])
-        assert not Path("/usr/local/bin/sparehash").exists()
-        assert not Path("/opt/sparehash/.update-backup").exists()
-        assert not list(Path("/opt").glob("sparehash/.update-stage-*"))
+        smoke.run(["/usr/local/bin/surplushash", "uninstall"])
+        assert not Path("/usr/local/bin/surplushash").exists()
+        assert not Path("/opt/surplushash/.update-backup").exists()
+        assert not list(Path("/opt").glob("surplushash/.update-stage-*"))
         assert smoke.empty()
         for name, expected in smoke.result["preserved"].items():
             assert hashlib.sha256(Path(name).read_bytes()).hexdigest() == expected

@@ -9,12 +9,12 @@ from hypothesis import settings
 from hypothesis import strategies as st
 from hypothesis.stateful import RuleBasedStateMachine, invariant, precondition, rule
 
-from sparehash.controller import Controller
-from sparehash.controller_io import Action, Ports
-from sparehash.external_policy import Decision, Poll, Result
-from sparehash.ipc import Command, Verb
-from sparehash.lifecycle_lease import LeaseStore
-from sparehash.state import EXTERNAL_BLOCKER
+from surplushash.controller import Controller
+from surplushash.controller_io import Action, Ports
+from surplushash.external_policy import Decision, Poll, Result
+from surplushash.ipc import Command, Verb
+from surplushash.lifecycle_lease import LeaseStore
+from surplushash.state import EXTERNAL_BLOCKER
 from tests.controller_fixtures import ROOT, ControllerFixture
 from tests.test_external_policy import POLICY
 
