@@ -75,3 +75,23 @@ assets independently. The maintainer must resolve the partial publication manual
 do not rerun until the conflicting tag and release are deliberately resolved.
 Never force-update a tag or overwrite a published asset. If publication has already
 occurred, prepare a new version instead of replacing its artifacts.
+
+## Recovering a partial publication
+
+A failed run can leave a signed tag, a draft, or uploaded assets. Do not rerun
+or overwrite anything. In Actions, record the run's source commit and release ID
+(if printed); a creation request may succeed even if its response was lost. Inspect
+releases, including drafts, and the remote tag for that version. Verify the signed
+tag against the independently trusted project certificate and confirm its target
+is the intended commit. Download any assets and independently verify the bundle's
+detached signature, both SHA-256 digests, and the exact expected asset inventory.
+
+If the release is already published, leave its tag and assets untouched and make a
+new version for any correction. For an incomplete draft, a maintainer may finish it
+manually only after independently establishing the provenance and integrity of both
+expected artifacts; upload only missing assets and publish only after confirming
+both uploaded digests and the exact inventory. Do not replace an existing asset.
+If provenance or integrity cannot be established, leave the partial publication
+unpublished and decide on a new version. Never force-update the tag. A missing draft
+or lost creation response requires inspection before taking any action because the
+server may have accepted the request.
