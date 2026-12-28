@@ -1,5 +1,10 @@
 # Historical v0.3.0 release preparation
 
+# Historical v0.3 release record
+
+> Signing and release instructions below are historical. See [current release
+> preparation](release-0.4.0.md) for current trust and automation.
+
 > Historical release notes retained for context. The v0.4.0 release supersedes
 > this plan and adds bundled runtime dependencies. Use
 > [v0.4.0 release preparation](release-0.4.0.md) for current build and asset

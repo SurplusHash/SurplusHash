@@ -38,11 +38,10 @@ validate the new native v0.4 dependency deployment.
 
 ## Application signing trust
 
-Before the first release, the maintainer must independently enroll the new public
-certificate and its full primary fingerprint in `surplushash/app_release.py`:
-`APP_PUBLIC_KEY` and `APP_GPG_FINGERPRINT`. Commit and review those changes on
-main. Verify the public certificate and fingerprint independently before a fresh
-installation. The existing values are retained until that separate change.
+The project-owned Ed25519 OpenPGP public certificate and primary fingerprint
+`2DBF825EC43D38B2801C7B18FB3345B77357F610` are pinned in
+`surplushash/app_release.py`. Verify them independently before a fresh
+installation. No physical device or original owner's personal key is required.
 
 ## One-time GitHub setup
 

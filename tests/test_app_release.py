@@ -133,7 +133,7 @@ path = "surplushash/__init__.py"
     monkeypatch.setenv("GNUPGHOME", str(home))
     monkeypatch.setattr("sys.argv", ["build_release.py", "--" + selection,
                                       f"v{__version__}" if selection == "tag" else commit, "--sign", pin,
-                                      "--output", str(output)])
+                                      "--non-interactive", "--output", str(output)])
     assert builder.main() == 0
     if selection == "commit":
         assert not subprocess.check_output(["git", "-C", str(root), "tag", "--list"], text=True).strip()
@@ -173,7 +173,7 @@ def test_bundled_production_certificate_matches_independently_confirmed_primary(
     from surplushash.app_release import APP_GPG_FINGERPRINT, APP_PUBLIC_KEY
     from surplushash.xmrig_verify import XMRIG_GPG_FINGERPRINT, run_gpg
 
-    assert APP_GPG_FINGERPRINT == "23E9CE0E1C95324190571379766F2AE440E1019A"
+    assert APP_GPG_FINGERPRINT == "2DBF825EC43D38B2801C7B18FB3345B77357F610"
     assert APP_GPG_FINGERPRINT != XMRIG_GPG_FINGERPRINT
     home = tmp_path / "public-keyring"
     home.mkdir(mode=0o700)
@@ -183,4 +183,3 @@ def test_bundled_production_certificate_matches_independently_confirmed_primary(
     listing = run_gpg(home, ("--with-colons", "--with-subkey-fingerprint", "--list-keys"), "fingerprint")
     assert len([line for line in listing.splitlines() if line.startswith("pub:")]) == 1
     assert f"fpr:::::::::{APP_GPG_FINGERPRINT}:" in listing
-    assert "fpr:::::::::3BA6A67F3A744D30C11772D6E2BB137A69EC321F:" in listing

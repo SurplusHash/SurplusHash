@@ -76,7 +76,7 @@ def main() -> int:
             target.addfile(info, io.BytesIO(payload))
     with tempfile.TemporaryDirectory(prefix="surplushash-build-") as directory:
         # This is our own archive of the selected clean Git commit, not an
-        # untrusted update. Prepare packages before any hardware interaction.
+        # untrusted update. Prepare packages before signing.
         with tarfile.open(archive) as source:
             source.extractall(directory, filter="data")
         (Path(directory) / "surplushash/runtime-deps.zip").unlink()

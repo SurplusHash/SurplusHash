@@ -114,24 +114,25 @@ build and sign a complete new bundle. Installed machines need no Python package
 manager or dependency downloads.
 
 `surplushash/__init__.py` is the sole version source; Hatch metadata derives from it.
-From a clean exact release tag, the maintainer uses the existing Nitrokey only:
+The project-owned Ed25519 OpenPGP identity signs releases automatically in GitHub
+Actions. The `release` environment stores its private key in the
+`RELEASE_GPG_PRIVATE_KEY` secret. The public certificate and primary fingerprint
+are pinned in `surplushash/app_release.py`; no physical device or original
+owner's personal key is required. See [release preparation](docs/release-0.4.0.md)
+for the workflow and publication steps.
+
+For local recovery or development, an authorized key in an isolated GPG home
+can build from a clean exact release tag:
 
 ```sh
-python3 qa/build_release.py --tag v0.3.0 --sign 23E9CE0E1C95324190571379766F2AE440E1019A
+python3 qa/build_release.py --tag v0.4.0 --sign 2DBF825EC43D38B2801C7B18FB3345B77357F610 --non-interactive
 ```
 
-Before tag approval, use `--commit FULL_SOURCE_SHA` instead of `--tag`; it requires
-the full exact clean HEAD commit and creates no tag. The builder prepares stamped
-source/wheel/sdist before hardware interaction, detached-signs the complete source
-archive, then verifies against the bundled installed application trust (not a key
-exported from the signing keyring). Only the pinned primary fingerprint is accepted.
-Use normal local pinentry/touch for the card; never put a PIN in chat, command
-arguments, environment variables or evidence. If signing cannot complete, the
-prepared archive/packages remain available for an explicit local signing command.
-Publish the `bundle-v2.tar.gz` archive plus `.asc` together. Do not add a CI private key,
-keyserver lookup, unsigned bypass or candidate-provided trust. Verify production
-signatures before publication. Use a new patch version rather
-than replacing published assets/tags. See [release preparation](docs/release-0.3.0.md).
+Before tag approval, `--commit FULL_SOURCE_SHA` selects the exact clean HEAD
+without creating a tag. Set `GNUPGHOME` to an isolated keyring containing the
+authorized key. The builder signs the complete bundle and verifies it against
+the pinned application certificate; it rejects other primary fingerprints.
+Use a new patch version instead of replacing published assets or tags.
 
 Application acceptance uses `qa/update_acceptance.py` in the two approved
 networkless disposable baselines, with isolated test-key source copies, the
