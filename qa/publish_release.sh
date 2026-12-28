@@ -13,10 +13,25 @@ payload=$(jq -n --arg tag "$TAG" --arg commit "$GITHUB_SHA" \
 created=$(gh api --method POST "$endpoint" --input - <<< "$payload")
 id=$(jq -er 'select(.draft == true) | .id | select(type == "number" and . > 0 and floor == .)' <<< "$created")
 echo "Created draft release ID $id for $TAG"
+upload_template=$(jq -er '.upload_url | select(type == "string")' <<< "$created")
+expected_upload="https://uploads.github.com/repos/$GH_REPO/releases/$id/assets"
+if [[ "$upload_template" != "$expected_upload{?name,label}" ]]; then
+  echo "Unexpected upload URL for release $id; refusing to send credentials." >&2
+  exit 1
+fi
+upload_url=${upload_template%\{\?name,label\}}
+: "${GH_TOKEN:?GH_TOKEN is required to upload release assets}"
 for asset in "$archive" "$signature"; do
-  gh api --hostname uploads.github.com --method POST \
-    "/repos/$GH_REPO/releases/$id/assets?name=$asset" \
-    -H 'Content-Type: application/octet-stream' --input "$OUTPUT/$asset" > /dev/null
+  http_code=$(curl --disable --fail-with-body --silent --show-error --proto '=https' \
+    --connect-timeout 10 --max-time 120 --request POST \
+    --header "Authorization: Bearer $GH_TOKEN" \
+    --header 'Content-Type: application/octet-stream' \
+    --data-binary "@$OUTPUT/$asset" --output /dev/null --write-out '%{http_code}' \
+    "$upload_url?name=$asset")
+  if [[ "$http_code" != 201 ]]; then
+    echo "Asset upload for $asset returned HTTP $http_code; expected 201." >&2
+    exit 1
+  fi
 done
 
 validate_release() {
