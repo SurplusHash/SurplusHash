@@ -14,12 +14,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Release publication retains the draft release ID and retries delayed GitHub metadata before verifying and publishing the signed assets.
 - The signed bundle-v2 update format remains compatible with existing SurplusHash 0.4.0 installations.
 
-- Renamed SpareHash to SurplusHash, with the canonical repository at
-  https://github.com/SurplusHash/SurplusHash. The package, command, service units,
-  deployment paths and release bundle now use `surplushash`. Uninstall previous
-  SpareHash installations using their original uninstall mechanism before a fresh
-  0.4.0 installation; existing configuration and data are not migrated.
-
 ## [0.4.0] - 2026-12-06
 
 **Experimental/Beta.** This release adds dependency-aware native deployments.
@@ -27,6 +21,12 @@ It requires a one-time fresh installation; there is no backward-compatible
 migration from earlier releases. See [release notes](docs/release-0.4.0.md).
 
 ### Added
+
+- Renamed SpareHash to SurplusHash, with the canonical repository at
+  https://github.com/SurplusHash/SurplusHash. The package, command, service units,
+  deployment paths and release bundle now use `surplushash`. Uninstall previous
+  SpareHash installations using their original uninstall mechanism before a fresh
+  0.4.0 installation; existing configuration and data are not migrated.
 
 - Prometheus-compatible external blockers with multiple independently
   configurable mining policies. Authorization fails closed, and each policy's
