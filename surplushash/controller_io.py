@@ -122,13 +122,14 @@ class Providers(Protocol):
 
 
 class Jobs(Protocol):
-    """One bounded serialized worker for the SAME UNIT_MINER, no subprocess miner.
+    """One bounded serialized worker for the same managed miner workload.
 
-    submit START reserves pages and atomically publishes protected operation before
-    systemctl start. STOP cancels activation/restart and confirms entire cgroup
-    empty BEFORE releasing pages or acknowledging success. cancel revokes queued
-    STARTs immediately; a dispatched start still meets ExecCondition. Workers
-    enforce deadline and deliver Completion on the selector owner thread.
+    START publishes a protected operation and checks authorization before reserving
+    pages or attempting activation. STOP cancels activation/restart and proves the
+    entire workload empty before releasing pages or acknowledging success. cancel
+    revokes queued STARTs immediately; a dispatched start still meets the backend's
+    final authorization gate. Workers enforce deadlines and deliver Completion on
+    the selector owner thread.
     All methods here are enqueue/local-state operations, never helper waits.
     """
 

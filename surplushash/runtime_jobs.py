@@ -1,45 +1,35 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (c) 2026 SpareHash contributors
 
-"""Serialized bounded systemd jobs; controller policy stays on its owner thread."""
+"""Serialized bounded miner jobs; controller policy stays on its owner thread."""
 
 from __future__ import annotations
 
 import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
+from functools import partial
 from threading import Event, Thread
 from typing import assert_never, final
 
 from .config import Config
 from .controller_io import Action, Completion, Job, Mode, Operation
-from .deployment import ENV, checked
-from .sysdetect import Capabilities
+from .deployment import ENV
 from .hugepages import LeaseManager
-from .runtime_spec import publish
+from .miner_backend import MinerBackend
+from .sysdetect import Capabilities
+from .systemd_miner import SYSTEMD_MINER
 
-
-def empty() -> bool:
-    try:
-        shown = checked(("/usr/bin/systemctl", "show", "surplushash-xmrig.service", "--property=ActiveState,SubState,ControlGroup"), 1)
-        fields = dict(line.split("=", 1) for line in shown.splitlines() if "=" in line)
-        group = fields.get("ControlGroup")
-        if fields.get("ActiveState") in {"inactive", "failed"} and fields.get("SubState") in {"dead", "failed"} and group == "":
-            return True
-        if group is None or not group.startswith("/") or group == "/" or ".." in Path(group).parts:
-            return False
-        path = Path("/sys/fs/cgroup") / group.removeprefix("/")
-        return (path / "cgroup.events").read_text().splitlines().count("populated 0") == 1 and not (path / "cgroup.procs").read_text().strip()
-    except (OSError, RuntimeError, ValueError):
-        return False
+# The deployed updater, uninstaller and QA helpers share the systemd proof.
+empty = SYSTEMD_MINER.empty
 
 
 @final
 class Jobs:
     def __init__(self, cfg: Config, enqueue: Callable[[Callable[[], None]], None],
-                 *, clock: Callable[[], float] = time.monotonic) -> None:
+                 *, backend: MinerBackend, clock: Callable[[], float] = time.monotonic) -> None:
         self.cfg, self.enqueue = cfg, enqueue
+        self.backend = backend
         self.clock = clock
         self.worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="miner-job")
         self.epoch = 0
@@ -47,8 +37,8 @@ class Jobs:
         self.watched: Operation | None = None
         self.finish: Callable[[Completion], None] = lambda _: None
         self.authorize: Callable[[], bool] = lambda: False
-        self.pages = LeaseManager(empty_proof=empty)
-        self.numa = Capabilities.detect(environ=ENV).numa_nodes if cfg.hugepages.enabled else None
+        self.pages = LeaseManager(empty_proof=backend.empty) if backend.capabilities.hugepage_leases else None
+        self.numa = Capabilities.detect(environ=ENV).numa_nodes if self.pages is not None and cfg.hugepages.enabled else None
         self.finished: Callable[[Operation], None] = lambda _: None
         self.stop = Event()
         # C4 stop-proof instrumentation; the proof is dated separately from cleanup.
@@ -61,9 +51,8 @@ class Jobs:
     def watch(self) -> None:
         while not self.stop.wait(0.25):
             operation = self.watched
-            if operation is not None and operation.mode is Mode.BENCHMARK and empty():
-                _op = operation
-                self.enqueue(lambda: self.finished(_op))
+            if operation is not None and operation.mode is Mode.BENCHMARK and self.backend.empty():
+                self.enqueue(partial(self.finished, operation))
 
     def cancel(self) -> None:
         self.epoch += 1
@@ -98,17 +87,18 @@ class Jobs:
             match job.action:
                 case Action.STOP:
                     self.stop_requested_at = self.clock()
-                    _ = checked(("/usr/bin/systemctl", "stop", "surplushash-xmrig.service"), 3)
-                    vacant = empty()
+                    self.backend.stop(3)
+                    vacant = self.backend.empty()
                     if vacant:
                         proof_at = self.empty_proof_received_at = self.clock()
-                        _ = self.pages.cleanup()
+                        if self.pages is not None:
+                            _ = self.pages.cleanup()
                         cleanup_at = self.cleanup_finished_at = self.clock()
                     success = vacant
                 case Action.START:
                     if self._superseded(job, epoch) or self.clock() >= job.deadline:
                         return
-                    publish(self.cfg, job.operation.generation, job.operation.mode.value)
+                    self.backend.publish(self.cfg, job.operation)
                     def published() -> bool:
                         if epoch != self.epoch:
                             return False
@@ -116,12 +106,12 @@ class Jobs:
                         return self.authorize()
                     if not self.ask(published):
                         return
-                    _ = self.pages.reserve_after_authorization(self.cfg.hugepages.enabled, self.numa,
-                                                              self.cfg.hugepages.pages, authorized=True)
+                    if self.pages is not None:
+                        _ = self.pages.reserve_after_authorization(self.cfg.hugepages.enabled, self.numa,
+                                                                  self.cfg.hugepages.pages, authorized=True)
                     if self._superseded(job, epoch):
                         return
-                    _ = checked(("/usr/bin/systemctl", "start", "surplushash-xmrig.service"), 3)
-                    success = checked(("/usr/bin/systemctl", "show", "surplushash-xmrig.service", "--property=ActiveState", "--value"), 1) == "active"
+                    success = self.backend.start()
                     self.watched = job.operation if success and epoch == self.epoch else None
                 case _:
                     assert_never(job.action)

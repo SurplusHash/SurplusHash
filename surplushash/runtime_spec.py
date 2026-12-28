@@ -17,14 +17,14 @@ from . import config
 from .deployment import ENV, LOAD_JSON, DeploymentError, Tree
 from .deployment import binary as binary
 from .layout import Layout
-from .paths import MINER_RUN_DIR
+from .paths import CONFIG_TOML, SYSTEM_PATHS, XMRIG_RUNTIME_JSON
 from .xmrig_config import IsolatedRunner
 from .xmrig_ledger import integer, keys, mapping, text
 
-DIRECTORY: Final = str(MINER_RUN_DIR)
-SPEC: Final = DIRECTORY + "/operation.json"
-FALLBACK: Final = "/etc/surplushash/xmrig.runtime.json"
-BENCHMARK: Final = DIRECTORY + "/benchmark.json"
+DIRECTORY: Final = str(SYSTEM_PATHS.miner_run_dir)
+SPEC: Final = str(SYSTEM_PATHS.operation_spec)
+FALLBACK: Final = str(XMRIG_RUNTIME_JSON)
+BENCHMARK: Final = str(SYSTEM_PATHS.benchmark_config)
 
 
 def publish(cfg: config.Config, generation: int, mode: str, *,
@@ -93,7 +93,7 @@ def miner(*, layout: Layout | None = None) -> int:
         mode = text(document["mode"])
         if mode not in {"mine", "benchmark"}:
             raise DeploymentError("operation", "unrecognized mode")
-        cfg_data = Tree(layout=layout).read("/etc/surplushash/config.toml")
+        cfg_data = Tree(layout=layout).read(str(CONFIG_TOML))
         if cfg_data is None:
             raise DeploymentError("config", "missing public configuration")
         cfg = config.load()

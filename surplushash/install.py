@@ -31,6 +31,7 @@ from .install_manifest import StoreContext, locked_store
 from .install_xmrig import PROBE_ROOT, choose, dry_run, isolated, resolve_probe_identity
 from .lifecycle import is_retired
 from .lifecycle_lease import LeaseError
+from .paths import CLI_PATH, OPT_DIR, OPT_SRC, SYSTEM_PATHS
 from .preflight import HostFacts as PreflightFacts
 from .preflight import Preflight
 from .preflight import evaluate as evaluate_preflight
@@ -38,8 +39,8 @@ from .sysdetect import FIXED_PATH, Capabilities
 from .xmrig_install import CollisionError, current_binary
 from .xmrig_ledger import Artifact, GroupIdentity, Operation, UserIdentity, bootstrap_target, choice
 
-UNITS: Final = "/etc/systemd/system"
-BOOTSTRAP_PATHS: Final = ("/opt/surplushash", "/opt/surplushash/src", "/usr/local/bin/surplushash")
+UNITS: Final = str(SYSTEM_PATHS.unit_dir)
+BOOTSTRAP_PATHS: Final = (str(OPT_DIR), str(OPT_SRC), str(CLI_PATH))
 UNSUPPORTED_STAGES: Final = frozenset(("python", "systemd", "architecture"))
 
 PREFLIGHT_EXIT: Final[dict[str, int]] = {

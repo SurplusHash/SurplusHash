@@ -30,6 +30,7 @@ from uuid import uuid4
 from .deployment import DeploymentError, Tree
 from .install_ledger import Ledger, Receipt
 from .install_manifest import StoreContext
+from .paths import CLI_PATH, OPT_DIR, OPT_SRC
 from .xmrig_ledger import PACKAGE_DIR, PACKAGE_LEAF, TEMPLATE_DIR, UNIT_TEMPLATES
 from .xmrig_paths import FILE_FLAGS
 
@@ -38,9 +39,9 @@ STAGING_PREFIX: Final = ".staging-"
 IGNORED_ENTRIES: Final = frozenset(("__pycache__",))
 PACKAGE_SUBDIR: Final = "surplushash"
 TEMPLATE_SUBDIR: Final = "systemd"
-SHIM_SOURCE: Final = "/opt/surplushash/src"
-SHIM_PATH: Final = "/usr/local/bin/surplushash"
-MANAGED_DIRECTORIES: Final = ("/opt/surplushash", "/opt/surplushash/src", PACKAGE_DIR, TEMPLATE_DIR)
+SHIM_SOURCE: Final = str(OPT_SRC)
+SHIM_PATH: Final = str(CLI_PATH)
+MANAGED_DIRECTORIES: Final = (str(OPT_DIR), SHIM_SOURCE, PACKAGE_DIR, TEMPLATE_DIR)
 
 SHIM_TEMPLATE: Final = """#!/usr/bin/python3 -ISB
 import sys

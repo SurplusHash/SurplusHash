@@ -15,7 +15,7 @@ from unittest.mock import Mock, patch
 
 import pytest
 
-from surplushash import config, runtime
+from surplushash import config, runtime, systemd_miner
 from surplushash.controller import Controller
 from surplushash.gaming_scan import ScanResult
 from surplushash.lifecycle_lease import LeaseStore
@@ -113,7 +113,7 @@ def _child(directory: Path, mode: str) -> None:
         patch.object(runtime.ipc, "serve", side_effect=serve),
         patch.object(runtime.systemd, "notify_ready"),
         patch("surplushash.controller.is_retired", return_value=False),
-        patch.object(runtime, "checked", side_effect=stop_miner),
+        patch.object(systemd_miner, "checked", side_effect=stop_miner),
         patch.object(runtime, "cleanup", side_effect=lambda: record("cleanup") or 0),
     ):
         # Test-only shortening of a fixed production grace, not an environment
@@ -160,7 +160,8 @@ def test_termination_stops_miner_before_waiting_for_scanner(
             assert "cleanup" not in events  # ExecStopPost will recheck empty after process exit.
             assert "worker shutdown" in stderr
         else:
-            assert events[-1] == "cleanup"
+            assert events.count("miner-stop") == 2
+            assert events[-2:] == ["miner-stop", "cleanup"]
     finally:
         if child.poll() is None:
             child.kill()

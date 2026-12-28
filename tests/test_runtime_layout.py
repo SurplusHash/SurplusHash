@@ -12,9 +12,9 @@ from unittest.mock import Mock, patch
 
 import pytest
 
-from surplushash import runtime
+from surplushash import bootstrap, runtime, runtime_spec
 from surplushash.deployment import DeploymentError, Tree
-from surplushash.paths import CONTROL_SOCK, MINER_RUN_DIR, RUN_DIR
+from surplushash.paths import CONTROL_SOCK, MINER_RUN_DIR, RUN_DIR, STATE_FILE, SYSTEM_PATHS
 
 
 @pytest.fixture
@@ -33,6 +33,16 @@ def test_paths_separate_protected_children_from_manager_parents():
     assert str(RUN_DIR) == "/run/surplushash/ipc"
     assert CONTROL_SOCK == RUN_DIR / "control.sock"
     assert str(MINER_RUN_DIR) == "/run/surplushash-miner/private"
+
+
+def test_system_deployment_paths_keep_installed_and_runtime_locations():
+    assert bootstrap.SHIM_SOURCE == "/opt/surplushash/src"
+    assert bootstrap.SHIM_PATH == "/usr/local/bin/surplushash"
+    assert SYSTEM_PATHS.unit_dir == Path("/etc/systemd/system")
+    assert str(STATE_FILE) == "/var/lib/surplushash/state.json"
+    assert runtime_spec.SPEC == "/run/surplushash-miner/private/operation.json"
+    assert runtime_spec.BENCHMARK == "/run/surplushash-miner/private/benchmark.json"
+    assert runtime_spec.FALLBACK == "/etc/surplushash/xmrig.runtime.json"
 
 
 def test_traversal_uses_path_descriptors_without_weakening_ancestor_checks(tree: Tree):

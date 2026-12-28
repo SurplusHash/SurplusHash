@@ -30,15 +30,16 @@ from .hugepages import LeaseManager
 from .install_manifest import StoreContext, locked_store
 from .lifecycle import is_retired
 from .lifecycle_lease import ActiveLease, LeaseStore
+from .paths import CLI_PATH, OPT_SRC, SYSTEM_PATHS
 from .runtime_jobs import empty
 from .sysdetect import Capabilities
 from .update_record import BACKUP, JOURNAL, PRESERVED, UpdateRecord, load, save
 from .xmrig_ledger import PACKAGE_LEAF, UNIT_TEMPLATES, Action, Artifact, leaf_identity
 from .xmrig_manifest import Manifest, format_manifest, inventory_digest, parse_manifest
 
-SOURCE = "/opt/surplushash/src"
-LAUNCHER = "/usr/local/bin/surplushash"
-UNITS = "/etc/systemd/system"
+SOURCE = str(OPT_SRC)
+LAUNCHER = str(CLI_PATH)
+UNITS = str(SYSTEM_PATHS.unit_dir)
 FALLBACK = "sudo /usr/bin/python3 -I -S -B /opt/surplushash/.update-backup/src/surplushash/__main__.py update --recover"
 INDEX = "inventory.json"
 
