@@ -6,10 +6,8 @@
 from __future__ import annotations
 
 import logging
-import secrets
 from collections.abc import Callable
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Final, assert_never, final
 
 from .controller_io import (
@@ -17,22 +15,17 @@ from .controller_io import (
     Completion,
     Generation,
     Job,
-    LifecycleBusy,
-    Mode,
     Observation,
     Operation,
     Ports,
     SafetyBlocker,
     SampleId,
-    StaleToken,
     dispatch,
 )
 from .external_config import ExternalPolicy
 from .external_policy import UNAVAILABLE, Decision, Poll, Result
 from .gaming_scan import ScanResult
-from .ipc import Document, Outcome, Peer, Request, Uid
-from .lifecycle import is_retired, retire
-from .lifecycle_lease import ActiveLease, LeaseError, LeaseStore, Purpose
+from .ipc import Document, Peer, Request, Uid
 from .state import EXTERNAL_BLOCKER, BlockerState
 
 LOGGER: Final = logging.getLogger(__name__)
@@ -54,17 +47,11 @@ class Controller:
     """Mutable safety accumulator; only the selector owner may call these methods."""
 
     def __init__(self, state: BlockerState, ports: Ports, *,
-                 lease_store: LeaseStore | None = None, retire_writer: Callable[[], None] | None = None,
-                 retirement_path: Path | None = None,
                  gaming_enabled: bool = False, external_policies: tuple[ExternalPolicy, ...] = (),
                  poll_external: Callable[[Poll], bool] | None = None,
                  external_clock: Callable[[], float] | None = None) -> None:
         self.state, self.ports = state, ports
-        self.store = LeaseStore() if lease_store is None else lease_store
-        self.retirement_path = retirement_path
-        self.retire_writer = retire_writer if retire_writer is not None else lambda: retire(retirement_path)
         self.generation = Generation(0)
-        self.mode = Mode.MINE
         self.sample = SampleId(0)
         self.observation: Observation | None = None
         self.requested_at = 0.0
@@ -72,22 +59,14 @@ class Controller:
         self.next_refresh = 0.0
         self.ready = False
         self.stopping = False
-        self.excluded = False
-        self.lease: Generation | None = None
         self.empty = False
         self.running = False
         self.pending: Job | None = None
         self.failures = 0
         self.retry_at = 0.0
-        self.real: dict[str, bool] = {name: True for name in ("battery", "gaming", "thermal")}
-        self.debug: set[str] = set()
-        self.hooks: set[Uid] = set()
-        self.benchmark_authorized = False
-        self.next_mode: Mode | None = None
+        self.real: dict[str, bool] = dict.fromkeys(("battery", "gaming", "thermal"), True)
         self.observed_generation: Generation | None = None
         self.launch_permitted = False
-        self.external: ActiveLease | None = None
-        self.permanent_hold = False
         self.gaming_enabled = gaming_enabled
         self.gaming_result: ScanResult | None = None
         self.gaming_success_at: float | None = None
@@ -107,7 +86,7 @@ class Controller:
 
     @property
     def operation(self) -> Operation:
-        return Operation(self.generation, self.mode)
+        return Operation(self.generation)
 
     def refresh(self) -> None:
         """Request concurrent observations, preserving current hard blockers."""
@@ -118,15 +97,6 @@ class Controller:
             self.ports.providers.request(self.sample, self.requested_at + 10)
 
     def start(self) -> None:
-        try:
-            _ = self._active_lease()
-        except LeaseError:
-            LOGGER.error("lifecycle lease record unreadable; launch inhibited", exc_info=True)
-            self.excluded = True
-        if is_retired(self.retirement_path):
-            LOGGER.info("SurplusHash is retired; uninstall has completed. Clear the lifecycle latch to reinstall.")
-            self.stopping = True
-            return
         self.sync()
         self.refresh()
         self.apply()
@@ -145,13 +115,6 @@ class Controller:
         self.sync()
         self.observed_generation = self.generation
         if not self.ready and not self.stopping:
-            try:
-                self.ports.lifecycle.bind()
-                self.ports.lifecycle.ready()
-            except OSError:
-                LOGGER.error("controller readiness failed", exc_info=True)
-                self.shutdown()
-                return
             self.ready = True
         self.apply()
 
@@ -162,7 +125,6 @@ class Controller:
         self.pending = None
         self.empty = False
         self.running = False
-        self.benchmark_authorized = False
         self.launch_permitted = False
         self.failures = 0
         self.retry_at = 0.0
@@ -170,7 +132,7 @@ class Controller:
     def sync(self) -> None:
         changed = False
         for name in ("battery", "gaming", "thermal"):
-            blocked = self.real[name] or name in self.debug or (name == "gaming" and bool(self.hooks))
+            blocked = self.real[name]
             reason = "unsafe or unknown observation"
             if name == "battery":
                 if self.observation is None or self.observation.battery_present is None:
@@ -271,12 +233,8 @@ class Controller:
         """Queue at most one ordered job; never wait for stop/start completion."""
         self._expire_gaming()
         self._check_external(self.external_clock())
-        allowed = (self.ready and not self.stopping and not self.excluded and not self.store.update_pending()
-                   and self.state.mining_allowed() and not self.debug)
+        allowed = (self.ready and not self.stopping and self.state.mining_allowed())
         if not allowed:
-            if self.mode is Mode.BENCHMARK and not self.excluded:
-                self.excluded, self.next_mode = True, Mode.MINE
-                self.lease = self.generation
             if not self.empty and self.pending is None:
                 self._submit(Action.STOP)
             return
@@ -312,16 +270,12 @@ class Controller:
         self.pending = None
         match result.job.action:
             case Action.STOP:
-                success = result.success and result.cgroup_empty
+                success = result.success and result.workload_empty
                 if success:
                     self.empty, self.running = True, False
                     receipt = self.ports.clock()
                     self.empty_proof_received_at = result.empty_proof_at if result.empty_proof_at is not None else receipt
                     self.cleanup_finished_at = result.cleanup_finished_at if result.cleanup_finished_at is not None else receipt
-                    if self.next_mode is not None and self.lease is not None:
-                        self.mode, self.next_mode = self.next_mode, None
-                        _ = self.release_update(self.lease)
-                        self.empty = True
             case Action.START:
                 success = result.success
                 self.running = success
@@ -338,139 +292,26 @@ class Controller:
             self.failures = 0
         self.apply()
 
-    def authorize(self, consume: bool = True) -> bool:
+    def authorize(self) -> bool:
         """B1: only just-refreshed current generation; unavailable/unknown denies.
 
         A pending activation must match the published operation and its deadline.
         Restarts still require fresh authority for the current published operation.
-        Benchmark permission is one-use.
         """
         self._expire_gaming()
         if self._check_external(self.external_clock()):
             self.apply()
         fresh = self.observation is not None and 0 <= self.ports.clock() - self.observation.at <= 1
         allowed = (fresh and self.observed_generation == self.generation and self.launch_permitted
-                   and not self.collecting and self.ready and not self.stopping and not self.excluded
-                    and self.state.mining_allowed() and not self.debug and not self.store.update_pending()
+                   and not self.collecting and self.ready and not self.stopping
+                    and self.state.mining_allowed()
                    and self.ports.jobs.published() == self.operation
                    and (self.pending is None or (self.pending.action is Action.START
                                                 and self.pending.operation == self.operation
                                                 and self.ports.clock() < self.pending.deadline)))
         if not fresh or self.observed_generation != self.generation:
             self.refresh()
-        if self.mode is Mode.BENCHMARK:
-            allowed = allowed and not self.benchmark_authorized
-            self.benchmark_authorized = self.benchmark_authorized or (allowed and consume)
         return allowed
-
-    def acquire_update(self) -> Generation:
-        """Exclusive launch inhibition; caller MUST wait for update_ready(token)."""
-        if self.excluded:
-            raise LifecycleBusy()
-        self.excluded = True
-        self.state.automatic_stop()
-        self.invalidate()
-        self.lease = self.generation
-        self.apply()
-        return self.generation
-
-    def update_ready(self, token: Generation) -> bool:
-        return self.excluded and token == self.lease and self.empty and self.pending is None
-
-    def release_update(self, token: Generation) -> bool:
-        if not self.update_ready(token):
-            return False
-        self.excluded = False
-        self.lease = None
-        self.invalidate()
-        self.refresh()
-        return True
-
-    def abort_update(self, token: Generation) -> bool:
-        """Release an update lease without requiring an empty miner cgroup."""
-        if not (self.excluded and token == self.lease):
-            return False
-        self.excluded = False
-        self.lease = None
-        self.invalidate()
-        self.refresh()
-        return True
-
-    def _active_lease(self) -> ActiveLease | None:
-        """Durable record wins; adopting one always restores launch inhibition."""
-        stored = self.store.load()
-        if stored is not None:
-            self.external, self.excluded = stored, True
-        return self.external
-
-    def _lease_barrier(self) -> bool:
-        return self.excluded and self.external is not None and self.empty and self.pending is None
-
-    def _drop_lease(self) -> None:
-        """Durable removal precedes release; a failed write retains the hold."""
-        self.store.clear()
-        self.external, self.excluded, self.lease = None, False, None
-        self.invalidate()
-        self.refresh()
-
-    def _retire_latch(self) -> None:
-        """Latch retirement durably before any acknowledgment; the hold never lifts."""
-        try:
-            self.retire_writer()
-        except OSError as error:
-            raise LeaseError("retirement persistence failed") from error
-        self.permanent_hold = True
-
-    def begin_external(self, purpose: Purpose, request_id: str) -> str:
-        """Persist one active hold before acknowledging; replay never re-invalidates."""
-        lease = self._active_lease()
-        if lease is not None:
-            if lease.purpose != purpose or lease.request_id != request_id:
-                raise LifecycleBusy()
-            return lease.token
-        if self.excluded:
-            raise LifecycleBusy()
-        _ = self.acquire_update()
-        fresh = ActiveLease(secrets.token_hex(16), request_id, purpose)
-        self.store.save(fresh)
-        self.external = fresh
-        return fresh.token
-
-    def status_external(self, token: str) -> bool:
-        """Report readiness from a live empty proof; stale tokens fail closed."""
-        lease = self._active_lease()
-        if lease is None or not secrets.compare_digest(lease.token, token):
-            raise StaleToken()
-        return self._lease_barrier()
-
-    def end_external(self, token: str, outcome: Outcome) -> bool:
-        """Update commits release for fresh observation; uninstall commits retire."""
-        if self.store.update_pending():
-            return False
-        lease = self._active_lease()
-        if lease is None or not secrets.compare_digest(lease.token, token):
-            raise StaleToken()
-        match outcome:
-            case "abort":
-                if self.permanent_hold or is_retired(self.retirement_path):
-                    return True
-                self._drop_lease()
-                return True
-            case "commit":
-                if not self._lease_barrier():
-                    return False
-                if lease.purpose == "uninstall":
-                    self._retire_latch()
-                    return True
-                self._drop_lease()
-                return True
-            case _:
-                assert_never(outcome)
-
-    def benchmark_finished(self, operation: Operation) -> None:
-        if operation == self.operation and self.mode is Mode.BENCHMARK:
-            _ = self.acquire_update()
-            self.next_mode = Mode.MINE
 
     def shutdown(self) -> None:
         self.stopping = True
@@ -562,7 +403,7 @@ class Controller:
         if not self.stopping and now >= self.next_refresh:
             self.refresh()
         if self.observation is not None and now - self.observation.at > 10:
-            self.real = {name: True for name in self.real}
+            self.real = dict.fromkeys(self.real, True)
             self.sync()
         if not self.stopping:
             self._poll_external(external_now)

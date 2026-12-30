@@ -7,11 +7,10 @@ from dataclasses import replace
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from surplushash import config, wizard
+from surplushash import config
 from surplushash.controller_io import Observation, SampleId
 from surplushash.power import Evidence, PowerSample, blocked, read_sysfs
 from surplushash.runtime import Providers
-from tests.install_fixture import capabilities
 
 
 class MaintenanceTests(unittest.TestCase):
@@ -151,28 +150,6 @@ class MaintenanceTests(unittest.TestCase):
         # Then
         self.assertEqual(decisions, (True, False))
 
-    def test_roundtrip_and_answers_when_power_policy_opted_in(self) -> None:
-        # Given
-        cfg = config.Config(wallet="4" + "1" * 94, pool=config.Pool(host="127.0.0.1"),
-                            power=config.Power(True), gaming=config.Gaming(False))
-        path = self.root / "answers.toml"
-        config.save(cfg, path)
-        # When
-        parsed = wizard.load_answers(path, capabilities(), sensor_probe=lambda: None)
-        # Then
-        self.assertEqual(parsed, cfg)
-        self.assertTrue(config.Config.from_dict(parsed.to_dict()).power.maintenance_mode)
-        self.assertFalse(config.Config().power.maintenance_mode)
-
-    def test_rejects_when_maintenance_mode_has_wrong_type(self) -> None:
-        # Given
-        path = self.root / "answers.toml"
-        _ = path.write_text('wallet = "' + "4" + "1" * 94 + '"\n[pool]\nhost = "127.0.0.1"\n[power]\nmaintenance_mode = 1\n')
-        # When / Then
-        with self.assertRaises(config.ConfigError):
-            _ = config.load(path)
-        with self.assertRaises(wizard.WizardError):
-            _ = wizard.load_answers(path, capabilities(), sensor_probe=lambda: None)
 
     def test_provider_passes_policy_and_diagnostics_when_collecting(self) -> None:
         # Given

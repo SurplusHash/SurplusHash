@@ -13,12 +13,18 @@ from surplushash.__main__ import main
 from surplushash.app_release import AppReleaseError, verify_archive
 
 
-def test_rootless_offline_version(capsys) -> None:
-    def forbidden() -> int:
-        raise AssertionError("version must not inspect privilege")
+@pytest.fixture(autouse=True)
+def fixture_gpg_path(monkeypatch: pytest.MonkeyPatch) -> None:
+    from surplushash import app_release
 
-    with patch("socket.socket", side_effect=AssertionError("no network")), pytest.raises(SystemExit) as ended:
-        main(["--version"], geteuid=forbidden)
+    executable = shutil.which("gpg")
+    if executable and not shutil.which("gpg", path=app_release.FIXED_PATH):
+        monkeypatch.setattr(app_release, "FIXED_PATH", str(Path(executable).parent))
+
+
+def test_rootless_offline_version(capsys) -> None:
+    with patch("socket.socket", side_effect=AssertionError("no network")), patch("os.getuid", side_effect=AssertionError("no UID check")), pytest.raises(SystemExit) as ended:
+        main(["--version"])
     assert ended.value.code == 0
     from surplushash import __version__
 
@@ -74,7 +80,7 @@ def test_detached_signature_tampering_and_wrong_pin(signing_key, tmp_path: Path)
 
 def test_real_signed_offline_staging(signing_key, tmp_path: Path) -> None:
     from surplushash import app_release
-    from tests.test_app_discovery import make_archive
+    from tests.test_app_archive import make_archive
 
     gpg, pin, key, _ = signing_key
     archive = tmp_path / "renamed.tar.gz"
@@ -86,7 +92,7 @@ def test_real_signed_offline_staging(signing_key, tmp_path: Path) -> None:
     verifier = app_release.verify_archive
     with patch.object(app_release, "verify_archive", side_effect=lambda a, s: verifier(a, s, key=key, fingerprint=pin)):
         source, version, commit = app_release.stage_release(stage, local=archive)
-    assert source == stage / "source" and version == "0.3.1" and commit == "a" * 40
+    assert source == stage / "source" and version == "0.6.0" and commit == "a" * 40
     assert archive.is_file() and signature.is_file()
 
 
@@ -170,11 +176,9 @@ def test_builder_refuses_moving_ref_or_unpinned_signer(monkeypatch, selector, si
 
 @pytest.mark.skipif(shutil.which("gpg") is None, reason="GPG required")
 def test_bundled_production_certificate_matches_independently_confirmed_primary(tmp_path: Path) -> None:
-    from surplushash.app_release import APP_GPG_FINGERPRINT, APP_PUBLIC_KEY
-    from surplushash.xmrig_verify import XMRIG_GPG_FINGERPRINT, run_gpg
+    from surplushash.app_release import APP_GPG_FINGERPRINT, APP_PUBLIC_KEY, run_gpg
 
     assert APP_GPG_FINGERPRINT == "2DBF825EC43D38B2801C7B18FB3345B77357F610"
-    assert APP_GPG_FINGERPRINT != XMRIG_GPG_FINGERPRINT
     home = tmp_path / "public-keyring"
     home.mkdir(mode=0o700)
     certificate = home / "public.asc"
@@ -191,7 +195,7 @@ def test_builder_prepare_and_sign_separately(signing_key, tmp_path: Path, monkey
     import zipfile
 
     from qa import build_release as builder
-    from tests.test_app_discovery import make_archive
+    from tests.test_app_archive import make_archive
 
     _, pin, key, home = signing_key
     commit = "a" * 40
@@ -204,7 +208,7 @@ def test_builder_prepare_and_sign_separately(signing_key, tmp_path: Path, monkey
                 target.addfile(member, source.extractfile(member))
     monkeypatch.setattr(builder, "git", lambda *args: (
         commit if args[0] == "rev-parse" else
-        '__version__ = "0.3.1"\n' if args[0] == "show" else ""))
+        '__version__ = "0.6.0"\n' if args[0] == "show" else ""))
     monkeypatch.setattr(builder, "APP_GPG_FINGERPRINT", pin)
     monkeypatch.setattr(builder, "verify_archive", lambda a, s: verify_archive(a, s, key=key, fingerprint=pin))
     check_output = subprocess.check_output
@@ -237,7 +241,7 @@ def test_builder_prepare_and_sign_separately(signing_key, tmp_path: Path, monkey
     monkeypatch.setattr("sys.argv", [*base, "--prepare-only"])
     assert builder.main() == 0
     assert len(builds) == 1
-    archive = output / "surplushash-0.3.1-bundle-v2.tar.gz"
+    archive = output / "surplushash-0.6.0-bundle-v2.tar.gz"
     signature = Path(str(archive) + ".asc")
     assert archive.is_file() and not signature.exists()
     monkeypatch.setenv("GNUPGHOME", str(home))

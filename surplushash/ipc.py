@@ -5,7 +5,6 @@
 
 from __future__ import annotations
 
-import grp
 import json
 import logging
 import math
@@ -14,21 +13,15 @@ import selectors
 import socket
 import stat
 import sys
-import tempfile
 import threading
 import time
 from collections import deque
 from collections.abc import Callable
-from contextlib import ExitStack
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 from threading import Event
-from typing import Final, Literal, NewType, TypeAlias, TypeGuard
-
-from .deployment import Tree
-from .paths import CONTROL_SOCK
-from .state import BLOCKERS
+from typing import Final, NewType, TypeAlias
 
 Json: TypeAlias = None | bool | int | float | str | list["Json"] | dict[str, "Json"]
 Document: TypeAlias = dict[str, Json]
@@ -43,43 +36,10 @@ _LOAD_JSON: Final[Callable[..., Json]] = json.loads
 _connection_log: dict[int, deque[float]] = {}
 _connection_lock = threading.Lock()
 # allow: SIZE_OK — trusted framing, credentials, rate limit, and typed boundary parsing are one transport unit.
-_TOKEN_MAX: Final = 64
-_PURPOSE_MAX: Final = 32
-_REQUEST_MAX: Final = 128
-
-
 class Verb(StrEnum):
     STATUS = "status"
     PAUSE = "pause"
     RESUME = "resume"
-    GAMING_START = "gaming-start"
-    GAMING_END = "gaming-end"
-    RELOAD = "reload"
-    DEBUG_SET = "debug-set"
-    DEBUG_CLEAR = "debug-clear"
-    AUTHORIZE_START = "authorize-start"
-    BENCHMARK = "benchmark"
-    BEGIN_UPDATE = "begin-update"
-    UPDATE_STATUS = "update-status"
-    END_UPDATE = "end-update"
-
-
-VERBS: Final = frozenset(Verb)
-ROOT_ONLY: Final = frozenset((Verb.RELOAD, Verb.DEBUG_SET, Verb.DEBUG_CLEAR,
-                            Verb.AUTHORIZE_START, Verb.BENCHMARK,
-                            Verb.BEGIN_UPDATE, Verb.UPDATE_STATUS, Verb.END_UPDATE))
-DEBUG: Final = frozenset((Verb.DEBUG_SET, Verb.DEBUG_CLEAR))
-LIFECYCLE: Final = frozenset((Verb.BEGIN_UPDATE, Verb.UPDATE_STATUS, Verb.END_UPDATE))
-ORDINARY: Final = VERBS - DEBUG - LIFECYCLE
-
-OrdinaryVerb = Literal[Verb.STATUS, Verb.PAUSE, Verb.RESUME, Verb.GAMING_START, Verb.GAMING_END,
-                        Verb.RELOAD, Verb.AUTHORIZE_START, Verb.BENCHMARK]
-DebugVerb = Literal[Verb.DEBUG_SET, Verb.DEBUG_CLEAR]
-LifecycleVerb = Literal[Verb.BEGIN_UPDATE, Verb.UPDATE_STATUS, Verb.END_UPDATE]
-Outcome = Literal["commit", "abort"]
-OUTCOMES: Final[tuple[Outcome, ...]] = ("commit", "abort")
-
-
 @dataclass(frozen=True, slots=True)
 class Peer:
     uid: Uid
@@ -88,38 +48,10 @@ class Peer:
 
 @dataclass(frozen=True, slots=True)
 class Command:
-    verb: OrdinaryVerb
+    verb: Verb
 
 
-@dataclass(frozen=True, slots=True)
-class DebugCommand:
-    """Only modifies injected observations; never a real blocker-clear instruction."""
-
-    verb: DebugVerb
-    blocker: str
-
-
-@dataclass(frozen=True, slots=True)
-class LifecycleBegin:
-    verb: Literal[Verb.BEGIN_UPDATE]
-    purpose: str
-    request_id: str
-
-
-@dataclass(frozen=True, slots=True)
-class LifecycleStatus:
-    verb: Literal[Verb.UPDATE_STATUS]
-    token: str
-
-
-@dataclass(frozen=True, slots=True)
-class LifecycleEnd:
-    verb: Literal[Verb.END_UPDATE]
-    token: str
-    outcome: Outcome
-
-
-Request: TypeAlias = Command | DebugCommand | LifecycleBegin | LifecycleStatus | LifecycleEnd
+Request: TypeAlias = Command
 Handler: TypeAlias = Callable[[Request, Peer], Document]
 
 
@@ -153,73 +85,14 @@ def _document(frame: bytes) -> Document:
     return raw
 
 
-def _is_debug(verb: Verb) -> TypeGuard[DebugVerb]:
-    return verb in DEBUG
-
-
-def _is_lifecycle(verb: Verb) -> TypeGuard[LifecycleVerb]:
-    return verb in LIFECYCLE
-
-
-def _is_ordinary(verb: Verb) -> TypeGuard[OrdinaryVerb]:
-    return verb in ORDINARY
-
-
-def _is_outcome(value: str) -> TypeGuard[Outcome]:
-    return value in OUTCOMES
-
-
-def _bounded_token(value: Json | None) -> TypeGuard[str]:
-    if not isinstance(value, str) or not 0 < len(value) <= _TOKEN_MAX:
-        return False
-    try:
-        _ = int(value, 16)
-    except ValueError:
-        return False
-    return True
-
-
 def parse_request(frame: bytes) -> Request:
-    """Consume client input once, rejecting all non-protocol fields."""
     raw = _document(frame)
-    name = raw.get("cmd")
-    if not isinstance(name, str) or name not in VERBS:
-        raise IPCError("unknown verb")
-    verb = Verb(name)
-    if _is_debug(verb):
-        blocker = raw.get("blocker")
-        if set(raw) != {"cmd", "blocker"} or not isinstance(blocker, str) or blocker not in BLOCKERS:
-            raise IPCError("invalid blocker")
-        return DebugCommand(verb, blocker)
-    if _is_lifecycle(verb):
-        return _parse_lifecycle(verb, raw)
-    if not _is_ordinary(verb):
-        raise IPCError("unknown verb")
-    if set(raw) != {"cmd"}:
-        raise IPCError("unexpected field")
-    return Command(verb)
-
-
-def _parse_lifecycle(verb: LifecycleVerb, raw: Document) -> LifecycleBegin | LifecycleStatus | LifecycleEnd:
-    if verb is Verb.BEGIN_UPDATE:
-        purpose = raw.get("purpose")
-        request_id = raw.get("request_id")
-        if (set(raw) != {"cmd", "purpose", "request_id"} or not isinstance(purpose, str)
-                or not 0 < len(purpose) <= _PURPOSE_MAX
-                or not isinstance(request_id, str) or not 0 < len(request_id) <= _REQUEST_MAX):
-            raise IPCError("invalid lifecycle begin")
-        return LifecycleBegin(verb, purpose, request_id)
-    if verb is Verb.UPDATE_STATUS:
-        token = raw.get("token")
-        if set(raw) != {"cmd", "token"} or not _bounded_token(token):
-            raise IPCError("invalid lifecycle status")
-        return LifecycleStatus(verb, token)
-    token = raw.get("token")
-    outcome = raw.get("outcome")
-    if (set(raw) != {"cmd", "token", "outcome"} or not _bounded_token(token)
-            or not isinstance(outcome, str) or not _is_outcome(outcome)):
-        raise IPCError("invalid lifecycle end")
-    return LifecycleEnd(verb, token, outcome)
+    if set(raw) != {"cmd"} or not isinstance(raw["cmd"], str):
+        raise IPCError("invalid command fields")
+    try:
+        return Command(Verb(raw["cmd"]))
+    except ValueError as exc:
+        raise IPCError("unknown command") from exc
 
 
 def peer_credentials(connection: socket.socket) -> Peer:
@@ -227,31 +100,6 @@ def peer_credentials(connection: socket.socket) -> Peer:
     uid = int.from_bytes(credentials[4:8], byteorder=sys.byteorder, signed=True)
     gid = int.from_bytes(credentials[8:12], byteorder=sys.byteorder, signed=True)
     return Peer(Uid(uid), Gid(gid))
-
-
-def socket_path() -> Path:
-    """Environment override is an explicit QA seam, confined to private temp storage."""
-    override = os.environ.get("SURPLUSHASH_RUN_DIR")
-    if override is None:
-        return CONTROL_SOCK
-    directory = Path(override)
-    resolved = directory.resolve(strict=True)
-    info = directory.lstat()
-    parent = directory.parent.stat()
-    if (directory != resolved or not resolved.is_relative_to(Path(tempfile.gettempdir()).resolve())
-            or resolved == Path(tempfile.gettempdir()).resolve()
-            or not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o022
-            or parent.st_uid != os.geteuid() or parent.st_mode & 0o077):
-        raise IPCError("unsafe QA directory")
-    return directory / "control.sock"
-
-
-def _directory_owner(fd: int) -> None:
-    os.fchown(fd, 0, grp.getgrnam("surplushash").gr_gid)
-
-
-def _socket_owner(fd: int) -> None:
-    os.chown("control.sock", 0, grp.getgrnam("surplushash").gr_gid, dir_fd=fd, follow_symlinks=False)
 
 
 def _frame(connection: socket.socket, deadline: float) -> bytes:
@@ -300,7 +148,7 @@ def _dispatch(connection: socket.socket, handler: Handler) -> None:
             raise IPCError("rate limited")
         request = parse_request(_frame(connection, deadline))
         LOGGER.info("control command", extra={"uid": peer.uid, "gid": peer.gid, "verb": request.verb.value})
-        if peer.uid < 0 or peer.gid < 0 or (request.verb in ROOT_ONLY and peer.uid != 0):
+        if peer.uid != os.geteuid() or peer.gid < 0:
             raise IPCError("permission denied")
         response = handler(request, peer)
         encoded = _encode(response)
@@ -313,82 +161,44 @@ def _dispatch(connection: socket.socket, handler: Handler) -> None:
         raise IPCError("connection error") from exc
 
 
-@dataclass(frozen=True, slots=True)
-class SocketOwnership:
-    """Explicit ownership for a preprovisioned, descriptor-pinned IPC directory."""
-
-    tree: Tree
-    gid: int
-
-
-def serve(sock_path: str | Path, handler: Handler, stop_event: Event, *, bound: Event | None = None,
-          ownership: SocketOwnership | None = None) -> None:
-    """Accept nonblocking; each connection has a total bounded receive/send budget.
-
-    Socket filesystem access is group-gated by the kernel. A supplied ownership
-    policy requires an existing protected directory beneath its trusted anchor.
-    """
-    expected = Path(sock_path)
-    if ownership is None and expected != socket_path():
-        raise IPCError("unexpected socket path")
-    name = expected.name
+def serve(fd: int, handler: Handler, stop_event: Event, *, bound: Event) -> None:
+    """Bind using the controller's already pinned private IPC directory."""
+    name = "control.sock"
     identity: tuple[int, int] | None = None
     try:
-        with ExitStack() as stack:
-            if ownership is None:
-                expected.parent.mkdir(mode=0o750, exist_ok=True)
-                fd = os.open(expected.parent, os.O_DIRECTORY | os.O_NOFOLLOW | os.O_RDONLY)
-                _ = stack.callback(os.close, fd)
-                trusted_uid = os.geteuid() if os.environ.get("SURPLUSHASH_RUN_DIR") else 0
-            else:
-                logical = Path("/") / expected.parent.relative_to(ownership.tree.root)
-                fd = ownership.tree.pin(stack, str(logical))
-                trusted_uid = ownership.tree.uid
-            info = os.fstat(fd)
-            if info.st_uid != trusted_uid or info.st_mode & 0o022:
-                raise IPCError("unsafe run directory")
-            if ownership is None:
-                _directory_owner(fd)
-            elif info.st_gid != ownership.gid:
-                raise IPCError("unexpected run directory group")
-            os.fchmod(fd, 0o750)
-            try:
-                with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as listener, selectors.DefaultSelector() as selector:
-                    # Bind relative to the pinned directory; never unlink preexisting entries.
-                    listener.bind(f"/proc/self/fd/{fd}/{name}")
+        try:
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as listener, selectors.DefaultSelector() as selector:
+                # Bind relative to the pinned directory; never unlink preexisting entries.
+                listener.bind(f"/proc/self/fd/{fd}/{name}")
+                info = os.stat(name, dir_fd=fd, follow_symlinks=False)
+                identity = (info.st_dev, info.st_ino)
+                os.chmod(name, 0o600, dir_fd=fd)
+                listener.listen(16)
+                listener.setblocking(False)
+                if bound is not None:
+                    bound.set()
+                _ = selector.register(listener, selectors.EVENT_READ)
+                while not stop_event.is_set():
+                    for _key, _mask in selector.select(0.05):
+                        connection = listener.accept()[0]
+                        with connection:
+                            try:
+                                _dispatch(connection, handler)
+                            except IPCError:
+                                LOGGER.warning("control connection closed")
+        finally:
+            if identity is not None:
+                try:
                     info = os.stat(name, dir_fd=fd, follow_symlinks=False)
-                    identity = (info.st_dev, info.st_ino)
-                    if ownership is None:
-                        _socket_owner(fd)
-                    else:
-                        os.chown(name, trusted_uid, ownership.gid, dir_fd=fd, follow_symlinks=False)
-                    os.chmod(name, 0o660, dir_fd=fd)
-                    listener.listen(16)
-                    listener.setblocking(False)
-                    if bound is not None:
-                        bound.set()
-                    _ = selector.register(listener, selectors.EVENT_READ)
-                    while not stop_event.is_set():
-                        for _key, _mask in selector.select(0.05):
-                            connection = listener.accept()[0]
-                            with connection:
-                                try:
-                                    _dispatch(connection, handler)
-                                except IPCError:
-                                    LOGGER.warning("control connection closed")
-            finally:
-                if identity is not None:
-                    try:
-                        info = os.stat(name, dir_fd=fd, follow_symlinks=False)
-                        if stat.S_ISSOCK(info.st_mode) and (info.st_dev, info.st_ino) == identity:
-                            os.unlink(name, dir_fd=fd)
-                    except FileNotFoundError:
-                        pass
+                    if stat.S_ISSOCK(info.st_mode) and (info.st_dev, info.st_ino) == identity:
+                        os.unlink(name, dir_fd=fd)
+                except FileNotFoundError:
+                    pass
     except (OSError, KeyError, RuntimeError, ValueError) as exc:
         raise IPCError("socket setup or connection error") from exc
 
 
-def call(cmd: Document, timeout: float = 5, *, path: Path | None = None) -> Document:
+def call(cmd: Document, timeout: float = 5, *, path: Path) -> Document:
     """One command per connection; a single deadline covers connect/send/receive."""
     if not math.isfinite(timeout) or timeout <= 0:
         raise IPCError("invalid timeout")
@@ -398,7 +208,7 @@ def call(cmd: Document, timeout: float = 5, *, path: Path | None = None) -> Docu
     try:
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
             connection.settimeout(timeout)
-            connection.connect(str(socket_path() if path is None else path))
+            connection.connect(str(path))
             connection.sendall(frame)
             return _document(_frame(connection, deadline))
     except TimeoutError as exc:

@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 import fcntl
 import json
+import logging
 import os
 import stat
 import subprocess
@@ -16,32 +17,12 @@ from collections.abc import Callable, Sequence
 from contextlib import ExitStack, suppress
 from functools import partial
 from pathlib import Path
-from typing import NoReturn
 from uuid import UUID
 
 from . import config, ipc, runtime
 from .cli_ops import manual
-from .deployment import Tree
-from .execution import ExecutionProfile
-from .miner_backend import MinerBackend
-from .paths import DeploymentPaths
 from .rootless_miner import NamespaceMiner, open_binary, open_trusted, rootless_config
 from .rootless_supervisor import MARKER
-
-
-class Lifecycle:
-    def ready(self) -> None:
-        pass
-
-    def worker_shutdown_failed(self) -> NoReturn:
-        # Process exit closes the watchdog channel. The helper holds the
-        # instance lock while it kills and reaps the workload.
-        os._exit(1)
-
-
-def cleanup(_paths: DeploymentPaths, _backend: MinerBackend) -> int:
-    # IPC removes its own socket. The watchdog owns its pending marker.
-    return 0
 
 
 def recover_marker(state: int) -> None:
@@ -63,6 +44,8 @@ def recover_marker(state: int) -> None:
 
 
 def run(directory: Path, state: int) -> int:
+    if not os.getuid() or not os.geteuid():
+        raise OSError("the controller requires an unprivileged account")
     with ExitStack() as stack:
         lock = os.open("instance.lock", os.O_CREAT | os.O_NOFOLLOW | os.O_RDWR | os.O_NONBLOCK,
                        0o600, dir_fd=state)
@@ -76,15 +59,13 @@ def run(directory: Path, state: int) -> int:
             raise OSError("rootless controller or namespace supervisor is already active") from error
         recover_marker(state)
 
-        paths = DeploymentPaths(directory, directory, directory / "ipc", directory,
-                                directory, directory, directory, miner_binary=directory / "xmrig")
         cfg_fd = os.open("config.toml", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=state)
         with os.fdopen(cfg_fd, "rb") as source:
             info = os.fstat(source.fileno())
             if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid()
                     or info.st_mode & 0o077 or info.st_size > 128 * 1024):
                 raise OSError("config.toml must be a private regular file below 128 KiB")
-        cfg = config.load(paths.config_file, miner_binary=paths.miner_binary)
+            cfg = config.parse(source.read(128 * 1024 + 1), miner_binary=directory / "xmrig")
         rootless_config(cfg)
         os.close(open_binary(Path(cfg.xmrig.binary)))
 
@@ -93,7 +74,7 @@ def run(directory: Path, state: int) -> int:
         control = os.open("ipc", os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=state)
         stack.callback(os.close, control)
         owner = os.fstat(control)
-        if (owner.st_uid != os.geteuid() or owner.st_gid != os.getegid() or owner.st_mode & 0o027):
+        if (owner.st_uid != os.geteuid() or owner.st_gid != os.getegid() or stat.S_IMODE(owner.st_mode) != 0o700):
             raise OSError("unsafe rootless IPC directory")
         # Acquiring the shared instance lock proves that neither a previous
         # controller nor its watchdog can still own the socket.
@@ -104,24 +85,23 @@ def run(directory: Path, state: int) -> int:
             os.unlink("control.sock", dir_fd=control)
 
         backend = NamespaceMiner(state, lock)
-        ownership = ipc.SocketOwnership(Tree(directory, os.geteuid()), os.getegid())
-        serve = partial(ipc.serve, ownership=ownership)
-        profile = ExecutionProfile(paths, backend, Lifecycle(), os.geteuid(), serve, cleanup,
-                                   keepalive=backend.heartbeat, revoke=backend.revoke)
-        result = runtime.run(profile=profile)
+        result = runtime.run(cfg, directory, control, backend)
         if not backend.empty():
             raise OSError("namespace termination is unproven")
         return result
 
 
 def main(argv: Sequence[str], *, geteuid: Callable[[], int] = os.geteuid) -> int:
-    parser = argparse.ArgumentParser(prog="surplushash rootless")
+    parser = argparse.ArgumentParser(prog="surplushash")
+    from .identity import display
+
+    parser.add_argument("--version", action="version", version=display())
     parser.add_argument("--directory", type=Path, required=True,
                         help="absolute path to the dedicated account's private deployment directory")
     parser.add_argument("action", choices=("run", "status", "pause", "resume"))
     args = parser.parse_args(argv)
     if os.getuid() == 0 or geteuid() == 0:
-        print("surplushash: rootless mode requires an unprivileged account", file=sys.stderr)
+        print("surplushash: SurplusHash requires an unprivileged account", file=sys.stderr)
         return 2
     try:
         directory: Path = args.directory
@@ -131,6 +111,7 @@ def main(argv: Sequence[str], *, geteuid: Callable[[], int] = os.geteuid) -> int
             if meta.st_uid != geteuid() or stat.S_IMODE(meta.st_mode) != 0o700:
                 raise OSError("the rootless deployment directory must be owned by this user with mode 0700")
             if args.action == "run":
+                logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
                 return run(directory, state)
             client = partial(ipc.call, path=directory / "ipc/control.sock")
             if args.action == "pause":

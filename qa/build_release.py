@@ -86,7 +86,11 @@ def main() -> int:
             build_runtime_zip(ROOT, dependencies)
             with tarfile.open(fileobj=io.BytesIO(raw)) as source, tarfile.open(archive, "w:gz") as target:
                 for member in source:
-                    if member.name in ("surplushash/_build.py", "surplushash/runtime-deps.zip"):
+                    path = Path(member.name)
+                    if (path.parts[0] in {".github", "tests", "systemd"}
+                            or path.parts[:2] == ("docs", "development")
+                            or member.name in {"AGENTS.md", "install.sh", "surplushash/_build.py",
+                                               "surplushash/runtime-deps.zip"}):
                         continue
                     target.addfile(member, source.extractfile(member) if member.isfile() else None)
                 stamp = f'# Generated from exact clean source commit.\nCOMMIT = "{commit}"\n'.encode()

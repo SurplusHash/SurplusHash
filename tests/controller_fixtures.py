@@ -7,8 +7,16 @@ from pathlib import Path
 from typing import final
 
 from surplushash.controller import Controller
-from surplushash.controller_io import Action, Completion, Job, Observation, Operation, Ports, SampleId
-from surplushash.ipc import Command, Gid, OrdinaryVerb, Peer, Uid
+from surplushash.controller_io import (
+    Action,
+    Completion,
+    Job,
+    Observation,
+    Operation,
+    Ports,
+    SampleId,
+)
+from surplushash.ipc import Command, Gid, Peer, Uid, Verb
 from surplushash.state import BlockerState
 
 ROOT = Peer(Uid(0), Gid(0))
@@ -57,14 +65,14 @@ class FakePorts:
 class ControllerFixture(unittest.TestCase):
     """Fixture lifetime is per test instance, including isolated persistent state."""
 
-    def __init__(self, methodName: str = "runTest") -> None:
-        super().__init__(methodName)
+    def __init__(self, method_name: str = "runTest") -> None:
+        super().__init__(method_name)
         self.temp: tempfile.TemporaryDirectory[str] = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.path: Path = Path(self.temp.name) / "state.json"
         self.io: FakePorts = FakePorts()
         self.state: BlockerState = BlockerState(self.path, self.io.clock, 0)
-        self.c: Controller = Controller(self.state, Ports(self.io, self.io, self.io, self.io.clock))
+        self.c: Controller = Controller(self.state, Ports(self.io, self.io, self.io.clock))
 
     def snapshot(self) -> Observation:
         return Observation(self.c.sample, self.io.now, True, False, False, (), False)
@@ -84,5 +92,5 @@ class ControllerFixture(unittest.TestCase):
         self.finish()
         self.finish()
 
-    def command(self, verb: OrdinaryVerb, uid: int = 0) -> None:
+    def command(self, verb: Verb, uid: int = 0) -> None:
         _ = self.c.handle(Command(verb), Peer(Uid(uid), Gid(0)))

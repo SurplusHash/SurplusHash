@@ -19,21 +19,18 @@ from queue import Empty, Queue
 from types import FrameType
 from typing import Final, final
 
-from . import config, deployment_spec, gaming, ipc, power, thermal
+from . import config, ipc, power, thermal
 from .controller import Controller
 from .controller_io import Generation, Observation, Ports, SampleId
-from .deployment_spec import DeploymentSpec, DeploymentSpecError
-from .execution import ExecutionProfile, RuntimeLifecycle
 from .external_policy import PollWorkers
 from .gaming_scan import ScanResult, scan_steam_games
-from .lifecycle_lease import LeaseStore
+from .rootless_miner import NamespaceMiner
 from .runtime_jobs import Jobs
 from .state import BlockerState
 
 LOGGER: Final = logging.getLogger(__name__)
 GAMING_POLL_SECONDS: Final = 1.0
 SHUTDOWN_WORKER_GRACE_SECONDS: Final = 12.0
-PRODUCTION_ROOT: Final = Path("/")
 
 
 def _discard_gaming(_result: ScanResult, _epoch: int) -> None:
@@ -53,7 +50,6 @@ class Providers:
         self.guard = thermal.ThermalGuard(cfg.thermal.enabled, cfg.thermal.pause_c, cfg.thermal.resume_c,
                                           thermal.find_sensor(Path("/sys/class/hwmon")))
         self.guard_lock = threading.Lock()
-        self.users = tuple(gaming.User.from_name(name) for name in cfg.gaming.users) if cfg.gaming.enabled else ()
         self.finish: Callable[[Observation], None] = lambda _: None
         self.gaming_enabled = cfg.gaming.enabled
         self.gaming_result: ScanResult | None = None
@@ -125,56 +121,14 @@ class Providers:
         self.queries.shutdown(wait=True, cancel_futures=True)
 
 
-@final
-class Lifecycle:
-    def __init__(self, bound: threading.Event, lifecycle: RuntimeLifecycle) -> None:
-        self.bound, self.lifecycle = bound, lifecycle
-
-    def bind(self) -> None:
-        if not self.bound.is_set():
-            raise OSError("protected IPC has not bound")
-
-    def ready(self) -> None:
-        self.lifecycle.ready()
-
-
-def validate_deployment(spec: DeploymentSpec, cfg: config.Config, root: Path = PRODUCTION_ROOT) -> None:
-    """Refuse a description whose payload drifted or names another miner binary.
-
-    The inventory digest must match the deployed payload and every declared
-    runtime path must agree with the configured miner, so an externally
-    provisioned fixture runs the same controller contract without installer
-    receipts or mutation authority.
-    """
-    deployment_spec.validate(spec, root)
-    declared = spec.runtime_paths.get("xmrig_binary") or spec.runtime_paths.get("binary")
-    if declared is not None and str(declared) != cfg.xmrig.binary:
-        raise DeploymentSpecError("runtime_paths", "configured miner binary differs from the deployment description")
-
-
-def initialize(state: BlockerState, ports: Ports, *,
-               deployment_spec: DeploymentSpec | None = None,
-               cfg: config.Config | None = None,
-               root: Path = PRODUCTION_ROOT) -> Controller:
-    if deployment_spec is not None:
-        if cfg is None:
-            raise DeploymentSpecError("config", "deployment validation requires the loaded configuration")
-        validate_deployment(deployment_spec, cfg, root)
-    policies = cfg.external.policies if cfg is not None and cfg.external.enabled else ()
-    owner = Controller(state, ports, external_policies=policies)
-    owner.start()
-    return owner
-
-
-def _close_workers(jobs: Jobs, providers: Providers, threads: tuple[threading.Thread, ...],
-                   lifecycle: RuntimeLifecycle) -> None:
+def _close_workers(jobs: Jobs, providers: Providers, threads: tuple[threading.Thread, ...]) -> None:
     """Bound teardown without trusting observation reads to return.
 
     Executor shutdown(wait=False) still joins running threads at interpreter
     exit. A stuck read therefore needs a process-exit fallback, not just a
     nonblocking shutdown call. The owner has already revoked launch authority
     and the caller has attempted the independent miner stop. On failure leave
-    protected cleanup to the profile supervisor, which fences the workload and rechecks
+    protected cleanup to the namespace watchdog, which fences the workload and rechecks
     termination after this process and any in-flight Jobs are gone.
     """
     closed, failed = threading.Event(), threading.Event()
@@ -194,42 +148,32 @@ def _close_workers(jobs: Jobs, providers: Providers, threads: tuple[threading.Th
     threading.Thread(target=close, name="controller-teardown", daemon=True).start()
     if not closed.wait(SHUTDOWN_WORKER_GRACE_SECONDS) or failed.is_set():
         LOGGER.error("controller worker shutdown incomplete; deferring cleanup to supervisor")
-        lifecycle.worker_shutdown_failed()
+        os._exit(1)
 
 
-def run(state_path: Path | None = None, *, profile: ExecutionProfile | None = None,
-        stop_event: threading.Event | None = None) -> int:
-    """Run on the main thread. The production entry point selects the system profile."""
-    if profile is None:
-        from .system_runtime import system_profile
-
-        profile = system_profile()
-    if profile is None or os.geteuid() != profile.expected_uid:
-        return 1
-    paths, backend, lifecycle = profile.paths, profile.backend, profile.lifecycle
-    serve_control, cleanup = profile.serve, profile.cleanup
-    cfg = config.load(paths.config_file, miner_binary=paths.miner_binary)
+def run(cfg: config.Config, directory: Path, control: int, backend: NamespaceMiner,
+        *, stop_event: threading.Event | None = None) -> int:
+    """Run the foreground controller on the main thread."""
+    if not os.getuid() or not os.geteuid():
+        raise OSError("the controller requires an unprivileged account")
     safety: Queue[Callable[[], None]] = Queue()
     messages: Queue[Callable[[], None]] = Queue()
     stop = threading.Event() if stop_event is None else stop_event
     bound = threading.Event()
     providers = Providers(cfg, messages.put)
-    resources = profile.resources(cfg, paths, backend) if profile.resources is not None else None
-    jobs = Jobs(cfg, messages.put, backend=backend, resources=resources, revoke=profile.revoke)
+    jobs = Jobs(cfg, messages.put, backend=backend)
     policies = cfg.external.policies if cfg.external.enabled else ()
     external = PollWorkers(policies, messages.put) if policies else None
-    state = BlockerState(state_path or paths.state_file,
+    state = BlockerState(directory / "state.json",
                          min_dwell_seconds=cfg.controller.min_dwell_seconds)
-    owner = Controller(state, Ports(providers, jobs, Lifecycle(bound, lifecycle), time.monotonic),
-                       lease_store=LeaseStore(paths.lifecycle_lease), retirement_path=paths.retirement_latch,
+    owner = Controller(state, Ports(providers, jobs, time.monotonic),
                        gaming_enabled=cfg.gaming.enabled, external_policies=policies,
                        poll_external=external.request if external is not None else None,
                        external_clock=lambda: time.clock_gettime(time.CLOCK_BOOTTIME) if policies else time.monotonic())
     if external is not None:
         external.finish = owner.external_result
     providers.finish, jobs.finish = owner.observe, owner.complete
-    jobs.finished = owner.benchmark_finished
-    jobs.authorize = lambda operation: operation == owner.operation and owner.authorize(consume=False)
+    jobs.authorize = lambda operation: operation == owner.operation and owner.authorize()
     providers.gaming_sink = (lambda result, epoch: safety.put(
         partial(owner.gaming_sample, result, Generation(epoch))))
     failures: list[str] = []
@@ -247,8 +191,9 @@ def run(state_path: Path | None = None, *, profile: ExecutionProfile | None = No
 
     def serve() -> None:
         try:
-            serve_control(paths.control_socket, handle, stop, bound=bound)
+            ipc.serve(control, handle, stop, bound=bound)
         except ipc.IPCError as error:
+            LOGGER.error("control socket failed: %s", error)
             failures.append(str(error))
             stop.set()
 
@@ -293,7 +238,7 @@ def run(state_path: Path | None = None, *, profile: ExecutionProfile | None = No
             with suppress(Empty):
                 messages.get(timeout=0.05)()
             owner.tick()
-            if profile.keepalive is not None and not profile.keepalive():
+            if not backend.heartbeat():
                 LOGGER.error("Miner supervisor lease lost")
                 return 1
         return 1 if failures else 0
@@ -308,10 +253,8 @@ def run(state_path: Path | None = None, *, profile: ExecutionProfile | None = No
                 try:
                     backend.stop(5)
                 finally:
-                    _close_workers(jobs, providers, threads, lifecycle)
+                    _close_workers(jobs, providers, threads)
                     backend.stop(5)
-                    if backend.empty() is True:
-                        _ = cleanup(paths, backend)
         finally:
             _ = signal.signal(signal.SIGTERM, old_term)
             _ = signal.signal(signal.SIGINT, old_int)

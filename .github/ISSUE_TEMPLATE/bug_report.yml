@@ -12,14 +12,14 @@ body:
     id: version
     attributes:
       label: SurplusHash version or commit
-      placeholder: e.g., v0.1.0 or commit hash
+      placeholder: e.g., v0.6.0 or commit hash
     validations:
       required: true
   - type: input
     id: distro
     attributes:
-      label: Distribution and systemd version
-      placeholder: e.g., Linux Mint 22.3, systemd 255
+      label: Linux distribution or NAS model, kernel and Python version
+      placeholder: e.g., Ubuntu 24.04, Linux 6.8, Python 3.12
     validations:
       required: true
   - type: textarea
@@ -49,8 +49,8 @@ body:
       label: Relevant logs or status output
       render: text
       placeholder: |
-        surplushash status --json
-        journalctl -u surplushash.service -n 100
+        surplushash --directory /path/to/state status
+        Include relevant output from the foreground controller.
   - type: checkboxes
     id: terms
     attributes:

@@ -1,17 +1,13 @@
-# Experimental rootless deployment on Linux
+# Unprivileged deployment on Linux
 
-SurplusHash v0.5.0 can run in the foreground on Linux without systemd. Run
+SurplusHash v0.6.0 runs in the foreground on Linux without systemd. Run
 the capability probe and lifecycle smoke test on the target Linux host before
 starting XMRig.
 
 ## Account, prerequisites and paths
 
-Create a dedicated local user named `surplushash` using your distribution's
-account management tools. Give it a nonzero UID and a dedicated primary group.
-Keep it out of administrative groups and restrict access to the deployment
-files it needs. From an authorized administrator's terminal, run every test
-and controller action through `sudo -u surplushash`. Confirm with
-`sudo -u surplushash id`.
+Sign in to a dedicated local Linux account with a nonzero UID and its
+own primary group. Run every command in this guide as that account.
 
 You need Python 3.11 or newer with its Linux standard library, an XMRig ELF
 binary built for the host CPU and installed loader, and system GnuPG for bundle
@@ -32,22 +28,21 @@ enough for Linux's Unix socket limit, including the `/state/ipc/control.sock`
 suffix. The application and state trees should have no filesystem ACLs granting
 access to unrelated accounts.
 
-Set these variables in the administrator's shell. Use the actual absolute
+Set these variables in the dedicated account’s shell. Use the actual absolute
 path of the independently provisioned Python interpreter.
 
 ```sh
 PYTHON=/usr/bin/python3
-BASE=/srv/surplushash
-APP="$BASE/apps/0.5.0"
+BASE="$HOME/surplushash"
+APP="$BASE/apps/0.6.0"
 STATE="$BASE/state"
 SCRATCH="$BASE/smoke"
 MINER="$BASE/bin/xmrig"
-GROUP=$(id -gn surplushash)
 
 # Provision a new private tree on the chosen volume.
-sudo install -d -m 0700 -o surplushash -g "$GROUP" \
+install -d -m 0700 \
   "$BASE" "$BASE/apps" "$STATE" "$SCRATCH" "$BASE/bin"
-sudo -u surplushash "$PYTHON" -I -S -B -V
+"$PYTHON" -I -S -B -V
 ```
 
 Configuration lives at `$STATE/config.toml`. Keep it owned by
@@ -59,8 +54,8 @@ controller state, the lock, the watchdog marker and the IPC socket.
 Obtain these two release assets on a trusted transfer machine and copy them
 together to a location readable by `surplushash`.
 
-- `surplushash-0.5.0-bundle-v2.tar.gz`
-- `surplushash-0.5.0-bundle-v2.tar.gz.asc`
+- `surplushash-0.6.0-bundle-v2.tar.gz`
+- `surplushash-0.6.0-bundle-v2.tar.gz.asc`
 
 Obtain the staging script and its imports from an independently trusted,
 reviewed SurplusHash checkout. Verify the commit through your established
@@ -72,9 +67,9 @@ The pin is `2DBF825EC43D38B2801C7B18FB3345B77357F610`, distinct from XMRig's key
 ```sh
 TRUSTED=/absolute/path/to/trusted/SurplusHash
 INBOX=/absolute/path/to/offline-assets
-sudo -u surplushash "$PYTHON" -I -S -B "$TRUSTED/qa/stage_rootless.py" \
-  --version 0.5.0 "$INBOX/surplushash-0.5.0-bundle-v2.tar.gz" "$APP"
-sudo -u surplushash "$PYTHON" -I -S -B "$APP/surplushash/__main__.py" rootless --help
+"$PYTHON" -I -S -B "$TRUSTED/qa/stage_rootless.py" \
+  --version 0.6.0 "$INBOX/surplushash-0.6.0-bundle-v2.tar.gz" "$APP"
+"$PYTHON" -I -S -B "$APP/surplushash/__main__.py" --help
 ```
 
 The staging script takes private bounded snapshots, verifies the detached
@@ -99,9 +94,18 @@ executable file to `$MINER` with mode 0755 or 0700, owned by root or
 `surplushash`. Use a binary without set-ID bits or file capabilities. Run
 only after passing the acceptance test below. No system installer is used.
 
+To create the short command used in the README, put this script at
+`$BASE/bin/surplushash` with mode 0700 and add that directory to your PATH.
+Use the actual absolute interpreter and application paths.
+
+```sh
+#!/bin/sh
+exec /usr/bin/python3 -I -S -B /absolute/path/to/apps/0.6.0/surplushash/__main__.py "$@"
+```
+
 ## Acceptance test
 
-From the same authorized administrator shell, set `CHECK` to the authenticated
+From the dedicated account, set `CHECK` to the authenticated
 application tree. For a pre-release rehearsal, use the extracted bundle
 built from the independently trusted, reviewed candidate commit and
 transfer it through a trusted channel. That bundle includes the locked
@@ -109,7 +113,7 @@ dependency ZIP needed when launching these commands with `-S`.
 
 ```sh
 CHECK="$APP"
-sudo -u surplushash "$PYTHON" -I -S -B "$CHECK/qa/rootless_probe.py" --check-pid-namespace
+"$PYTHON" -I -S -B "$CHECK/qa/rootless_probe.py" --check-pid-namespace
 ```
 
 The probe must report `"pid_namespace_check": "available"`. The lifecycle
@@ -119,9 +123,9 @@ compiler's absolute path. Compile and run under the dedicated account.
 
 ```sh
 CC=/usr/bin/cc
-sudo -u surplushash "$CC" -std=c11 -O2 -Wall -Wextra -Werror \
+"$CC" -std=c11 -O2 -Wall -Wextra -Werror \
   -o "$SCRATCH/workload" "$CHECK/qa/fixtures/rootless_workload.c"
-sudo -u surplushash "$PYTHON" -I -S -B "$CHECK/qa/rootless_lifecycle_smoke.py" \
+"$PYTHON" -I -S -B "$CHECK/qa/rootless_lifecycle_smoke.py" \
   --scratch "$SCRATCH" --fixture "$SCRATCH/workload"
 ```
 
@@ -156,11 +160,8 @@ max_threads_percent = 25
 [gaming]
 enabled = false
 
-[hugepages]
-enabled = false
-
 [xmrig]
-binary = "/srv/surplushash/bin/xmrig"
+binary = "/absolute/physical/path/to/bin/xmrig"
 ```
 
 To gate mining on host load or availability, add `[external]` and
@@ -171,15 +172,15 @@ and expired authorization inhibit mining.
 
 ## Operation
 
-Run in the foreground. In a separate authorized administrator session,
+Run in the foreground. In a separate session for the dedicated account,
 set the same variables and issue status, pause or resume through the same
 state directory.
 
 ```sh
-sudo -u surplushash "$PYTHON" -I -S -B "$APP/surplushash/__main__.py" rootless --directory "$STATE" run
-sudo -u surplushash "$PYTHON" -I -S -B "$APP/surplushash/__main__.py" rootless --directory "$STATE" status
-sudo -u surplushash "$PYTHON" -I -S -B "$APP/surplushash/__main__.py" rootless --directory "$STATE" pause
-sudo -u surplushash "$PYTHON" -I -S -B "$APP/surplushash/__main__.py" rootless --directory "$STATE" resume
+"$PYTHON" -I -S -B "$APP/surplushash/__main__.py" --directory "$STATE" run
+"$PYTHON" -I -S -B "$APP/surplushash/__main__.py" --directory "$STATE" status
+"$PYTHON" -I -S -B "$APP/surplushash/__main__.py" --directory "$STATE" pause
+"$PYTHON" -I -S -B "$APP/surplushash/__main__.py" --directory "$STATE" resume
 ```
 
 Shut down with Ctrl-C in the foreground terminal or send SIGTERM to the

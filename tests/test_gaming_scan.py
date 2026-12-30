@@ -124,7 +124,7 @@ def finish(owner: Controller) -> None:
 def test_runtime_desktop_game_exit_and_restart_dwell(procfs: Path, tmp_path: Path) -> None:
     io = FakePorts()
     owner = Controller(BlockerState(tmp_path / "state", io.clock, 5),
-                       Ports(io, io, io, io.clock), gaming_enabled=True)
+                       Ports(io, io, io.clock), gaming_enabled=True)
     proc(procfs, 11, b"ordinary-desktop\0")  # No session emptiness prerequisite.
     with patch("surplushash.runtime.power.PowerMonitor"), patch("surplushash.runtime.thermal.find_sensor", return_value=None):
         provider = Providers(config.Config(), lambda action: action(),
@@ -161,11 +161,11 @@ def test_runtime_desktop_game_exit_and_restart_dwell(procfs: Path, tmp_path: Pat
             provider.close()
 
 
-@pytest.mark.parametrize("blocker", ["battery", "thermal", "manual", "lifecycle"])
+@pytest.mark.parametrize("blocker", ["battery", "thermal", "manual"])
 def test_clear_scan_never_releases_other_protections(tmp_path: Path, blocker: str) -> None:
     io = FakePorts()
     owner = Controller(BlockerState(tmp_path / "state", io.clock, 0),
-                       Ports(io, io, io, io.clock), gaming_enabled=True)
+                       Ports(io, io, io.clock), gaming_enabled=True)
     owner.start()
     owner.gaming_sample(ScanResult("CLEAR", io.now), owner.generation)
     safe(owner, io)
@@ -174,19 +174,17 @@ def test_clear_scan_never_releases_other_protections(tmp_path: Path, blocker: st
     assert owner.running
     if blocker == "manual":
         owner.handle(Command(Verb.PAUSE), ROOT)
-    elif blocker == "lifecycle":
-        owner.acquire_update()
     else:
         owner.safety(blocker, True)  # type: ignore[arg-type]
     owner.gaming_sample(ScanResult("CLEAR", io.now), owner.generation)
-    assert owner.excluded if blocker == "lifecycle" else blocker in owner.state.active()
+    assert blocker in owner.state.active()
     assert not owner.authorize()
 
 
 def test_owner_tick_stops_on_expiry_without_worker_or_aggregate(tmp_path: Path) -> None:
     io = FakePorts()
     owner = Controller(BlockerState(tmp_path / "state", io.clock, 0),
-                       Ports(io, io, io, io.clock), gaming_enabled=True)
+                       Ports(io, io, io.clock), gaming_enabled=True)
     owner.start()
     owner.gaming_sample(ScanResult("CLEAR", io.now), owner.generation)
     safe(owner, io)
@@ -200,29 +198,10 @@ def test_owner_tick_stops_on_expiry_without_worker_or_aggregate(tmp_path: Path) 
     assert not owner.authorize()
 
 
-def test_scan_and_authenticated_hook_holds_remain_independent(tmp_path: Path) -> None:
-    io = FakePorts()
-    owner = Controller(BlockerState(tmp_path / "state", io.clock, 0),
-                       Ports(io, io, io, io.clock), gaming_enabled=True)
-    owner.start()
-    owner.gaming_sample(ScanResult("CLEAR", io.now), owner.generation)
-    safe(owner, io)
-    finish(owner)
-    finish(owner)
-    assert owner.running
-    owner.handle(Command(Verb.GAMING_START), ROOT)
-    owner.gaming_sample(ScanResult("CLEAR", io.now), owner.generation)
-    assert "gaming" in owner.state.active() and not owner.authorize()
-    owner.gaming_sample(ScanResult("BLOCKED", io.now, matches=1), owner.generation)
-    owner.handle(Command(Verb.GAMING_END), ROOT)
-    assert not owner.hooks
-    assert "gaming" in owner.state.active() and not owner.authorize()
-
-
 def test_stale_and_out_of_generation_results_cannot_authorize(tmp_path: Path) -> None:
     io = FakePorts()
     owner = Controller(BlockerState(tmp_path / "state", io.clock, 0),
-                       Ports(io, io, io, io.clock), gaming_enabled=True)
+                       Ports(io, io, io.clock), gaming_enabled=True)
     owner.start()
     owner.gaming_sample(ScanResult("CLEAR", io.now), owner.generation)
     safe(owner, io)
@@ -245,7 +224,7 @@ def test_stale_and_out_of_generation_results_cannot_authorize(tmp_path: Path) ->
 def test_hung_worker_does_not_queue_scans_or_freshen_clearance(tmp_path: Path) -> None:
     io = FakePorts()
     owner = Controller(BlockerState(tmp_path / "state", io.clock, 0),
-                       Ports(io, io, io, io.clock), gaming_enabled=True)
+                       Ports(io, io, io.clock), gaming_enabled=True)
     owner.start()
     owner.gaming_sample(ScanResult("CLEAR", io.now), owner.generation)
     safe(owner, io)
@@ -285,22 +264,3 @@ def test_hung_worker_does_not_queue_scans_or_freshen_clearance(tmp_path: Path) -
         finally:
             release.set()
             provider.close()
-
-
-def test_public_status_reports_best_effort_not_mining_permission() -> None:
-    from surplushash import status
-    from surplushash.power import Evidence
-    from tests.test_status import PowerHelper
-
-    detection = {"detector": "steam-reaper", "best_effort": True, "enabled": True,
-                 "state": "not_detected", "reason": "ok"}
-    raw = {"ok": True, "ready": True, "running": False,
-           "reasons": {"manual": "manual pause"}, "gaming_detection": detection}
-    with patch("surplushash.status.read_sysfs", return_value=(Evidence(False, 0), Evidence(False, 0), None, None)), patch(
-        "surplushash.status.Helpers", PowerHelper,
-    ), patch("surplushash.status.find_sensor", return_value=None), patch("surplushash.status.load", return_value=config.Config()):
-        snapshot = status.LiveProvider(controller_reader=lambda: raw, resolver=lambda _: True).snapshot()
-    assert snapshot.gaming_detection == detection
-    assert snapshot.coverage_tier == "BEST_EFFORT"
-    assert snapshot.blockers == (("manual", "manual pause"),)
-    assert '"best_effort": true' in status.format_status(snapshot, True)

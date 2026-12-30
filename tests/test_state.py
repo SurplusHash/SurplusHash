@@ -91,9 +91,8 @@ class BlockerStateTests(unittest.TestCase):
             self.assertNotIn("manual", state.active())
 
     def test_unknown_blocker_is_rejected(self) -> None:
-        with state_fixture() as (_, _, state):
-            with self.assertRaises(ValueError):
-                _ = state.set("unknown", "reason", "test")
+        with state_fixture() as (_, _, state), self.assertRaises(ValueError):
+            _ = state.set("unknown", "reason", "test")
 
     def test_dwell_and_manual_resume_do_not_override_hard_blockers(self) -> None:
         with state_fixture() as (_, clock, state):

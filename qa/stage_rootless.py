@@ -13,6 +13,7 @@ SOURCE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SOURCE))
 
 from surplushash.app_release import AppReleaseError, stage_release, version_tuple  # noqa: E402
+from surplushash.rootless_miner import open_trusted  # noqa: E402
 
 
 def main() -> None:
@@ -29,8 +30,12 @@ def main() -> None:
         parent = destination.parent
         if not parent.is_absolute() or parent != parent.resolve(strict=True):
             raise AppReleaseError("Destination parent must be an absolute physical path")
-        info = parent.stat()
-        if info.st_uid != os.geteuid() or not parent.is_dir() or info.st_mode & 0o077:
+        fd = open_trusted(parent, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            info = os.fstat(fd)
+        finally:
+            os.close(fd)
+        if info.st_uid != os.geteuid() or info.st_mode & 0o077:
             raise AppReleaseError("Destination parent must be a private directory owned by this user")
         if os.path.lexists(destination):
             raise AppReleaseError("Destination already exists")

@@ -13,7 +13,6 @@ from surplushash.controller import Controller
 from surplushash.controller_io import Action, Ports
 from surplushash.external_policy import Decision, Poll, Result
 from surplushash.ipc import Command, Verb
-from surplushash.lifecycle_lease import LeaseStore
 from surplushash.state import EXTERNAL_BLOCKER
 from tests.controller_fixtures import ROOT, ControllerFixture
 from tests.test_external_policy import POLICY
@@ -40,8 +39,7 @@ class Harness(ControllerFixture):
     def restart(self, policies=POLICIES):
         self.c.shutdown()
         self.busy.clear()
-        self.c = Controller(self.state, Ports(self.io, self.io, self.io, self.io.clock),
-                            lease_store=LeaseStore(self.path.with_name("lease.json")),
+        self.c = Controller(self.state, Ports(self.io, self.io, self.io.clock),
                             external_policies=policies, poll_external=self.request_external,
                             external_clock=lambda: self.boottime)
         self.c.start()
@@ -70,7 +68,7 @@ class Harness(ControllerFixture):
         assert self.c.pending.action is Action.STOP
         self.finish()
         assert self.c.pending.action is Action.START
-        assert self.c.authorize(consume=False)
+        assert self.c.authorize()
 
 
 @pytest.mark.parametrize("stage", ["queued", "authorized", "running"])
@@ -298,7 +296,7 @@ class ExternalAuthorizationMachine(RuleBasedStateMachine):
             assert (flags[name]["state"] == "CLEAR") == (name in self.leases)
         assert len(self.h.busy) <= len(NAMES)
         if self.shutdown or self.paused or self.h.native or set(self.leases) != set(NAMES):
-            assert not self.h.c.authorize(consume=False)
+            assert not self.h.c.authorize()
             assert self.h.c.pending is None or self.h.c.pending.action == Action.STOP
             if not self.h.c.empty and self.h.c.pending is None:
                 # The existing STOP flow has a bounded retry delay and budget.
