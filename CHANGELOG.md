@@ -5,6 +5,18 @@ All notable changes to SurplusHash will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.0] SurplusHash v0.6.0 — Rootless-only architecture
+
+- Run in the foreground as a dedicated unprivileged Linux account with
+  `--directory … run|status|pause|resume`. Systemd is optional.
+- Removed the system installer, updater, recovery tools, units, and privileged
+  miner backend. A fresh installation is required.
+- The independent PID namespace watchdog, launch gate, and expiring leases
+  remain in place. Multiple Prometheus-compatible blockers still fail closed.
+- The signed offline bundle includes the locked runtime dependency and a
+  documented capability probe and lifecycle smoke for Linux and QNAP.
+  See [installation](docs/rootless.md) and [manual updates](docs/updating.md).
+
 ## [Unreleased]
 
 ## [0.5.0] - 2026-12-30
@@ -27,7 +39,7 @@ target Linux host is pending.
 - Follow the [rootless deployment guide](docs/rootless.md) for capability checks,
   signed installation, and manual update, rollback and uninstall.
 - The system-mode installer and signed updater continue to use bundle-v2.
-  See the [v0.5.0 release notes](docs/release-0.5.0.md) for release scope
+  See the [v0.5.0 release notes](https://github.com/SurplusHash/SurplusHash/blob/v0.5.0/docs/release-0.5.0.md) for release scope
   and maintainer acceptance steps.
 
 ## [0.4.1] - 2026-12-28
@@ -41,7 +53,7 @@ target Linux host is pending.
 
 **Experimental/Beta.** This release adds dependency-aware native deployments.
 It requires a one-time fresh installation; there is no backward-compatible
-migration from earlier releases. See [release notes](docs/release-0.4.0.md).
+migration from earlier releases. See [release notes](https://github.com/SurplusHash/SurplusHash/blob/v0.5.0/docs/release-0.4.0.md).
 
 ### Added
 
@@ -70,7 +82,7 @@ migration from earlier releases. See [release notes](docs/release-0.4.0.md).
 ### Validation
 
 - Native deployment VM lifecycle validation has not been run for this release.
-  See [v0.4.0 release notes](docs/release-0.4.0.md).
+  See [v0.4.0 release notes](https://github.com/SurplusHash/SurplusHash/blob/v0.5.0/docs/release-0.4.0.md).
 
 ### Signed application updater
 
@@ -94,7 +106,7 @@ migration from earlier releases. See [release notes](docs/release-0.4.0.md).
 
 ## [0.2.1] - 2026-11-01
 
-**Experimental/Beta, not production-stable.** See [release notes](docs/release-0.2.1.md).
+**Experimental/Beta, not production-stable.** See [release notes](https://github.com/SurplusHash/SurplusHash/blob/v0.5.0/docs/release-0.2.1.md).
 
 ### Fixed
 
@@ -115,7 +127,7 @@ migration from earlier releases. See [release notes](docs/release-0.4.0.md).
 
 ## [0.2.0] - 2026-11-01
 
-**Experimental/Beta, not production-stable.** See [release notes](docs/release-0.2.0.md).
+**Experimental/Beta, not production-stable.** See [release notes](https://github.com/SurplusHash/SurplusHash/blob/v0.5.0/docs/release-0.2.0.md).
 
 ### Changed
 

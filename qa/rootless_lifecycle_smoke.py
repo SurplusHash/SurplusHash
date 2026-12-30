@@ -20,7 +20,7 @@ SOURCE = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(SOURCE), str(SOURCE / "surplushash/runtime-deps.zip")]
 
 from surplushash.config import Config, Pool, Xmrig  # noqa: E402
-from surplushash.controller_io import Generation, Mode, Operation  # noqa: E402
+from surplushash.controller_io import Generation, Operation  # noqa: E402
 from surplushash.rootless_miner import NamespaceMiner, open_trusted  # noqa: E402
 from surplushash.rootless_runtime import recover_marker, run  # noqa: E402
 from surplushash.rootless_supervisor import MARKER  # noqa: E402
@@ -83,7 +83,7 @@ def controller(state_path: Path, binary: Path, scenario: str) -> None:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         recover_marker(state)
         backend = NamespaceMiner(state, lock)
-        operation = Operation(Generation(1), Mode.MINE)
+        operation = Operation(Generation(1))
         backend.publish(Config(wallet="fixture", pool=Pool(host="fixture.invalid"),
                                xmrig=Xmrig(binary=str(binary))), operation)
 

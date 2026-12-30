@@ -15,7 +15,6 @@ from pathlib import Path
 import pytest
 
 from qa.dependency_wheels import verify_wheel
-from surplushash.xmrig_ledger import fixed_target, leaf_identity
 
 
 def wheel(tmp_path: Path, name: str, member: str = "demo/__init__.py") -> tuple[Path, str]:
@@ -47,14 +46,6 @@ def test_rejects_native_wheel(tmp_path: Path) -> None:
     path, digest = wheel(tmp_path, "demo-1.0-cp311-cp311-linux_x86_64.whl")
     with pytest.raises(ValueError, match="pure Python"):
         verify_wheel(path, digest)
-
-
-def test_receipt_vocabulary_allows_only_the_runtime_zip() -> None:
-    path = "/opt/surplushash/src/surplushash/runtime-deps.zip"
-    assert leaf_identity(path) == "package-file:runtime-deps.zip"
-    assert fixed_target("package-file:runtime-deps.zip") == (path, "file")
-    assert leaf_identity("/opt/surplushash/src/surplushash/other.zip") is None
-    assert fixed_target("package-file:../runtime-deps.zip") is None
 
 
 def test_locked_export_is_installed_into_importable_zip(tmp_path: Path, monkeypatch) -> None:

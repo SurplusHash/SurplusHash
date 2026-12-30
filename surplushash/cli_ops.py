@@ -3,30 +3,12 @@
 
 """Fixed stack operations; manual state changes belong solely to controller IPC."""
 
-from __future__ import annotations
-
-import os
 import re
-import shutil
-import subprocess
 import sys
-from collections.abc import Callable, Mapping
-from dataclasses import dataclass
-from typing import Final, Literal, Protocol, assert_never
+from typing import Literal, Protocol, assert_never
 
 from . import ipc
 from .state import BLOCKERS, EXTERNAL_BLOCKER
-from .sysdetect import FIXED_PATH
-
-HELPER_TIMEOUT: Final = 30.0
-ENV: Final = {"PATH": FIXED_PATH, "LC_ALL": "C", "SYSTEMD_PAGER": "cat", "SYSTEMD_COLORS": "0"}
-
-
-class Runner(Protocol):
-    # Mirrors the stdlib subprocess adapter; keywords enforce process safety.
-    def __call__(self, argv: tuple[str, ...], /, *, timeout: float | None,
-                 check: bool, capture_output: bool, text: Literal[True],
-                 env: Mapping[str, str], shell: bool) -> subprocess.CompletedProcess[str]: ...
 
 
 class Client(Protocol):
@@ -45,53 +27,6 @@ def _safe_text(text: str) -> str:
     return re.sub(r"[0-9a-fA-F]{64}", "[redacted]", " ".join(text.split()))[:512]
 
 
-@dataclass(frozen=True, slots=True)
-class Helpers:
-    runner: Runner = subprocess.run
-    resolve: Callable[[str], str | None] = lambda name: shutil.which(name, path=FIXED_PATH)
-
-    def execute(self, argv: tuple[str, ...], follow: bool = False) -> None:
-        """No shell or inherited environment; journal output inherits the terminal."""
-        executable = self.resolve(argv[0])
-        if executable is None:
-            raise OperationError(argv[0], "required helper not found in system PATH")
-        try:
-            result = self.runner((executable, *argv[1:]), timeout=None if follow else HELPER_TIMEOUT,
-                                 check=False, capture_output=argv[0] != "journalctl", text=True,
-                                 env=ENV, shell=False)
-        except subprocess.TimeoutExpired as exc:
-            raise OperationError(argv[0], "helper timed out") from exc
-        except (OSError, subprocess.SubprocessError, UnicodeError) as exc:
-            raise OperationError(argv[0], "helper could not run") from exc
-        if result.returncode != 0:
-            detail = _safe_text(result.stderr or "")
-            raise OperationError(argv[0], f"helper exited {result.returncode}" + (f": {detail}" if detail else ""))
-
-
-def stack(command: Literal["start", "stop"], helpers: Helpers | None = None,
-          geteuid: Callable[[], int] = os.geteuid) -> int:
-    """Start controller only; explicit stack stop retains boot enablement."""
-    if geteuid() != 0:
-        print(f"surplushash: {command} requires root", file=sys.stderr)
-        return 2
-    match command:
-        case "start":
-            argv = ("systemctl", "enable", "--now", "surplushash.service")
-            message = "SurplusHash controller enabled and started; mining remains blocker-gated."
-        case "stop":
-            argv = ("systemctl", "stop", "surplushash-xmrig.service", "surplushash.service")
-            message = "SurplusHash stack stopped (not disabled; reboot can resume). Use pause for a persistent manual pause."
-        case _:
-            assert_never(command)
-    try:
-        (helpers or Helpers()).execute(argv)
-    except OperationError as exc:
-        print(f"surplushash: {exc}", file=sys.stderr)
-        return 1
-    print(message)
-    return 0
-
-
 def _request(command: str, client: Client) -> ipc.Document:
     response = client({"cmd": command}, timeout=1)
     if response.get("ok") is not True:
@@ -100,7 +35,7 @@ def _request(command: str, client: Client) -> ipc.Document:
     return response
 
 
-def manual(command: Literal["pause", "resume"], client: Client = ipc.call) -> int:
+def manual(command: Literal["pause", "resume"], client: Client) -> int:
     """Socket permissions gate access; resume never claims a successful launch."""
     try:
         _ = _request(command, client)
@@ -128,23 +63,10 @@ def manual(command: Literal["pause", "resume"], client: Client = ipc.call) -> in
             case _:
                 assert_never(command)
     except (ipc.IPCError, OSError):
-        print(f"surplushash: {command}: controller unavailable or socket access denied; check service and surplushash group access", file=sys.stderr)
+        print(f"surplushash: {command}: controller unavailable or socket access denied; check the foreground controller and deployment directory", file=sys.stderr)
         return 1
     except OperationError as exc:
         print(f"surplushash: {exc}", file=sys.stderr)
         return 1
     print(message)
-    return 0
-
-
-def logs(follow: bool = False, helpers: Helpers | None = None) -> int:
-    """Stream only the two fixed units, without a pager or a follow time limit."""
-    argv = ("journalctl", "-u", "surplushash.service", "-u", "surplushash-xmrig.service", "-n", "100")
-    try:
-        (helpers or Helpers()).execute(argv + (("--follow",) if follow else ()), follow)
-    except OperationError as exc:
-        print(f"surplushash: {exc}", file=sys.stderr)
-        return 1
-    except KeyboardInterrupt:
-        return 130
     return 0

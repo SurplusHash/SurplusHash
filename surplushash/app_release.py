@@ -5,19 +5,15 @@ from __future__ import annotations
 
 import ast
 import gzip
-import io
-import json
 import os
 import re
+import shutil
 import stat
+import subprocess
 import tarfile
 import tempfile
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
-
-from .xmrig_release import FetchError, ReleaseClient
-from .xmrig_verify import VerifyError, run_gpg
 
 # Project-owned SurplusHash release signing certificate.
 # Public trust anchor for application releases.
@@ -33,7 +29,6 @@ SP0A/jAZ1o0l9adTT04fOdKs+NrpmEisbHKOdF5W3fmvbTYI
 =amyj
 -----END PGP PUBLIC KEY BLOCK-----
 """
-RELEASES_URL: Final = "https://api.github.com/repos/SurplusHash/SurplusHash/releases"
 ARCHIVE_LIMIT: Final = 32 * 1024 * 1024
 EXPANDED_LIMIT: Final = 128 * 1024 * 1024
 SIGNATURE_LIMIT: Final = 2 * 1024 * 1024
@@ -49,70 +44,6 @@ def version_tuple(version: str) -> tuple[int, int, int]:
         raise AppReleaseError("Expected numeric MAJOR.MINOR.PATCH version")
     major, minor, patch = version.split(".")
     return int(major), int(minor), int(patch)
-
-
-@dataclass(frozen=True)
-class AppRelease:
-    version: str
-    url: str
-    archive_url: str
-    signature_url: str
-
-
-def select_release(entries: list[object]) -> AppRelease:
-    """Select published numeric releases, including GitHub pre-releases."""
-    choices: dict[tuple[int, int, int], AppRelease] = {}
-    for entry in entries:
-        if not isinstance(entry, dict) or entry.get("draft") is not False:
-            continue
-        tag = entry.get("tag_name")
-        if not isinstance(tag, str) or not tag.startswith("v"):
-            continue
-        try:
-            number = version_tuple(tag[1:])
-        except AppReleaseError:
-            continue
-        name = f"surplushash-{tag[1:]}-bundle-v2.tar.gz"
-        assets = entry.get("assets")
-        if not isinstance(assets, list) or len(assets) > 1000:
-            raise AppReleaseError("Malformed release assets")
-        selected: dict[str, str] = {}
-        for asset in assets:
-            if not isinstance(asset, dict) or asset.get("name") not in (name, name + ".asc"):
-                continue
-            asset_name = str(asset["name"])
-            expected = f"https://github.com/SurplusHash/SurplusHash/releases/download/{tag}/{asset_name}"
-            if asset.get("browser_download_url") != expected or asset_name in selected:
-                raise AppReleaseError("Foreign or duplicate application release asset")
-            selected[asset_name] = expected
-        if set(selected) != {name, name + ".asc"}:
-            continue
-        if number in choices:
-            raise AppReleaseError("Ambiguous numeric release identity")
-        choices[number] = AppRelease(tag[1:], f"https://github.com/SurplusHash/SurplusHash/releases/tag/{tag}",
-                                     selected[name], selected[name + ".asc"])
-    if not choices:
-        raise AppReleaseError("No published numeric release has the required source archive/signature pair")
-    return choices[max(choices)]
-
-
-def discover(client: ReleaseClient | None = None) -> AppRelease:
-    """Bound discovery to ten 100-release pages; never use /releases/latest."""
-    transport = client or ReleaseClient()
-    entries: list[object] = []
-    try:
-        for page in range(1, 11):
-            with io.BytesIO() as output:
-                transport.transfer(f"{RELEASES_URL}?per_page=100&page={page}", output, SIGNATURE_LIMIT)
-                batch = json.loads(output.getvalue())
-            if not isinstance(batch, list) or len(batch) > 100:
-                raise AppReleaseError("Malformed GitHub releases page")
-            entries.extend(batch)
-            if len(batch) < 100:
-                return select_release(entries)
-        raise AppReleaseError("Release discovery exceeded ten-page bound")
-    except (FetchError, ValueError, UnicodeError, RecursionError) as error:
-        raise AppReleaseError(f"Release discovery failed: {error}") from error
 
 
 def snapshot(source: Path, destination: Path, limit: int) -> None:
@@ -183,15 +114,13 @@ def extract_archive(archive: Path, destination: Path) -> tuple[str, str]:
                         with stream, target.open("xb") as output:
                             while chunk := stream.read(65536):
                                 output.write(chunk)
-                        target.chmod(0o755 if name == "install.sh" else 0o644)
-        from .bootstrap import MAX_MODULES, _collect_source
-        from .xmrig_ledger import UNIT_TEMPLATES
-
-        inventory = _collect_source(destination, MAX_MODULES)
-        if "surplushash/runtime-deps.zip" not in inventory:
-            raise AppReleaseError("Legacy deployment format; uninstall and install the new bundle fresh")
-        if not all(f"systemd/{name}" in inventory for name in UNIT_TEMPLATES):
-            raise AppReleaseError("Candidate is missing required unit templates")
+                        target.chmod(0o644)
+        required = ("surplushash/__main__.py", "surplushash/rootless_supervisor.py",
+                    "surplushash/runtime-deps.zip")
+        if not set(required) <= seen or any(not (destination / name).is_file() for name in required):
+            raise AppReleaseError("Candidate is missing the foreground entry point, supervisor or dependencies")
+        if "install.sh" in seen or any(name == "systemd" or name.startswith("systemd/") for name in seen):
+            raise AppReleaseError("Legacy privileged bundle is unsupported")
         version = _literal(destination / "surplushash/__init__.py", "__version__")
         version_tuple(version)
         commit = _literal(destination / "surplushash/_build.py", "COMMIT")
@@ -202,34 +131,43 @@ def extract_archive(archive: Path, destination: Path) -> tuple[str, str]:
         raise AppReleaseError(f"Cannot safely extract source archive: {error}") from error
 
 
-def stage_release(staging: Path, *, local: Path | None = None,
-                  release: AppRelease | None = None, client: ReleaseClient | None = None) -> tuple[Path, str, str]:
-    """One online/offline authentication pipeline. Caller owns private staging."""
-    if staging.is_symlink() or not staging.is_dir() or staging.stat().st_mode & 0o077:
+def stage_release(staging: Path, *, local: Path) -> tuple[Path, str, str]:
+    """Verify local snapshots before extracting into a private staging tree."""
+    info = staging.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o077:
         raise AppReleaseError("Release staging must be a private directory")
     archive, signature = staging / "release.tar.gz", staging / "release.tar.gz.asc"
     try:
-        if local is not None:
-            if release is not None:
-                raise AppReleaseError("Choose either local or online release")
-            snapshot(local, archive, ARCHIVE_LIMIT)
-            snapshot(Path(str(local) + ".asc"), signature, SIGNATURE_LIMIT)
-        elif release is not None:
-            transport = client or ReleaseClient()
-            for url, target, limit in ((release.archive_url, archive, ARCHIVE_LIMIT),
-                                       (release.signature_url, signature, SIGNATURE_LIMIT)):
-                with target.open("xb") as stream:
-                    transport.transfer(url, stream, limit)
-        else:
-            raise AppReleaseError("No release selected")
+        snapshot(local, archive, ARCHIVE_LIMIT)
+        snapshot(Path(str(local) + ".asc"), signature, SIGNATURE_LIMIT)
         verify_archive(archive, signature)
         source = staging / "source"
         version, commit = extract_archive(archive, source)
-        if release is not None and version != release.version:
-            raise AppReleaseError("Authenticated archive version does not match selected online release")
         return source, version, commit
-    except (OSError, FetchError) as error:
+    except OSError as error:
         raise AppReleaseError(f"Cannot stage application release: {error}") from error
+
+
+FIXED_PATH: Final = "/usr/sbin:/usr/bin:/sbin:/bin"
+
+
+def run_gpg(home: Path, args: tuple[str, ...], stage: str) -> str:
+    """No user config, user keyring, auto retrieval, shell or ambient PATH."""
+    executable = shutil.which("gpg", path=FIXED_PATH)
+    if executable is None:
+        raise AppReleaseError("GnuPG is required for offline verification")
+    try:
+        result = subprocess.run(
+            (executable, "--no-options", "--homedir", str(home), "--batch", "--no-tty", "--no-autostart",
+             "--no-auto-key-retrieve", "--auto-key-locate", "clear", *args),
+            env={"PATH": FIXED_PATH, "GNUPGHOME": str(home), "LC_ALL": "C"}, capture_output=True,
+            text=True, encoding="utf-8", errors="replace", timeout=30, check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise AppReleaseError(f"{stage}: GPG unavailable or timed out: {exc}") from exc
+    if result.returncode != 0:
+        raise AppReleaseError(f"{stage}: GPG exited {result.returncode}")
+    return result.stdout
 
 
 def verify_archive(archive: Path, signature: Path, *, key: bytes = APP_PUBLIC_KEY,
@@ -271,5 +209,5 @@ def verify_archive(archive: Path, signature: Path, *, key: bytes = APP_PUBLIC_KE
                     or len(valid[0]) != 11 or valid[0][10] != fingerprint
                     or len([row for row in records if row and row[0] == "GOODSIG"]) != 1):
                 raise AppReleaseError("Archive signature does not authenticate the pinned application signer")
-    except (VerifyError, OSError, IndexError) as error:
+    except (OSError, IndexError) as error:
         raise AppReleaseError(f"Application signature verification failed: {error}") from error

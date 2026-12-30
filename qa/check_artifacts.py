@@ -53,7 +53,7 @@ def check_bundle(directory: Path, commit: str) -> None:
         empty_path = Path(work) / "empty-path"
         empty_path.mkdir()
         result = subprocess.run(
-            [sys.executable, "-I", "-S", "-B", str(cli), "rootless", "--help"],
+            [sys.executable, "-I", "-S", "-B", str(cli), "--help"],
             cwd=work, env={"PATH": str(empty_path), "PYTHONPATH": work},
             stdout=subprocess.PIPE, text=True, check=True, timeout=15,
         )

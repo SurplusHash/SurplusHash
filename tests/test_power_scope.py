@@ -4,14 +4,12 @@ from __future__ import annotations
 
 from dataclasses import replace
 from pathlib import Path
-from unittest.mock import Mock, patch
 
 import pytest
 
 from surplushash.controller import Controller
 from surplushash.controller_io import Action, Completion, Observation, Ports
 from surplushash.ipc import Command, Verb
-from surplushash.lifecycle_lease import LeaseStore
 from surplushash.power import Evidence, PowerMonitor, PowerSample, blocked, read_sysfs
 from surplushash.state import BlockerState
 from tests.controller_fixtures import ROOT, FakePorts
@@ -214,10 +212,7 @@ def test_scope_recovery_preserves_controller_dwell_and_manual_hold(tmp_path: Pat
     backend = FakeBackend()
     monitor = PowerMonitor(tmp_path, backend, io.clock)
     state = BlockerState(tmp_path / "state.json", io.clock, 60)
-    store = Mock(spec=LeaseStore)
-    store.load.return_value = None
-    store.update_pending.return_value = False
-    owner = Controller(state, Ports(io, io, io, io.clock), lease_store=store)
+    owner = Controller(state, Ports(io, io, io.clock))
 
     def observe() -> PowerSample:
         for _ in range(3):
@@ -235,8 +230,7 @@ def test_scope_recovery_preserves_controller_dwell_and_manual_hold(tmp_path: Pat
         assert owner.pending is not None
         owner.complete(Completion(owner.pending, True, True))
 
-    with patch("surplushash.controller.is_retired", return_value=False):
-        owner.start()
+    owner.start()
     assert observe().battery_present is False
     finish()  # Empty STOP proof, then the initial allowed START.
     assert owner.pending is not None and owner.pending.action is Action.START

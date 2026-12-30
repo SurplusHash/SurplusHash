@@ -2,15 +2,12 @@
 
 from dataclasses import replace
 from typing import final
-from unittest.mock import patch
 
-from surplushash.__main__ import main
 from surplushash.controller import Controller
-from surplushash.controller_io import Action, Completion, LifecycleBusy, Mode, SampleId
-from surplushash.ipc import Command, DebugCommand, Verb
+from surplushash.controller_io import Action, Completion, SampleId
+from surplushash.ipc import Verb
 from surplushash.state import BlockerState
-
-from tests.controller_fixtures import ControllerFixture, ROOT
+from tests.controller_fixtures import ROOT, ControllerFixture
 
 
 @final
@@ -64,7 +61,7 @@ class ControllerScenarios(ControllerFixture):
     def test_jobs_when_deadline_expires_rejects_late_completion(self) -> None:
         # Given
         self.running()
-        token = self.c.acquire_update()
+        self.command(Verb.PAUSE)
         job = self.c.pending
         assert job is not None
         # When
@@ -73,89 +70,9 @@ class ControllerScenarios(ControllerFixture):
             self.c.tick()
         self.c.complete(Completion(job, True, True))
         # Then
-        self.assertFalse(self.c.update_ready(token))
-
-    def test_update_when_barrier_succeeds_requires_new_snapshot(self) -> None:
-        # Given
-        self.running()
-        token = self.c.acquire_update()
-        self.finish()
-        self.assertTrue(self.c.update_ready(token))
-        # When
-        released = self.c.release_update(token)
-        # Then
-        self.assertTrue(released)
-        self.assertTrue(self.c.collecting)
-        self.assertFalse(self.c.authorize())
-        self.assertNotEqual(self.c.generation, token)
-
-    def test_update_when_blocker_changes_invalidates_old_token(self) -> None:
-        # Given
-        self.running()
-        token = self.c.acquire_update()
-        self.finish()
-        # When
-        self.c.safety("battery", True)
-        # Then
-        self.assertFalse(self.c.update_ready(token))
-        self.assertFalse(self.c.release_update(token))
-        self.assertTrue(self.c.excluded)
-
-    def test_update_when_lease_owned_rejects_competing_updater_and_reload(self) -> None:
-        # Given
-        self.running()
-        token = self.c.acquire_update()
-        self.finish()
-        # When / Then
-        with self.assertRaises(LifecycleBusy):
-            _ = self.c.acquire_update()
-        self.assertFalse(self.c.handle(Command(Verb.RELOAD), ROOT)["ok"])
-        self.assertTrue(self.c.update_ready(token))
-
-    def test_benchmark_when_requested_serializes_same_unit_mode(self) -> None:
-        # Given
-        self.running()
-        # When
-        accepted = self.c.handle(Command(Verb.BENCHMARK), ROOT)
-        self.finish()
-        self.fresh()
-        # Then
-        self.assertTrue(accepted["ok"])
-        self.assertEqual(self.io.jobs[-1].operation.mode, Mode.BENCHMARK)
-        self.assertTrue(self.c.authorize())
+        self.assertFalse(self.c.empty)
         self.assertFalse(self.c.authorize())
 
-    def test_benchmark_when_blocker_arrives_returns_to_mine_only_after_stop(self) -> None:
-        # Given
-        self.running()
-        self.command(Verb.BENCHMARK)
-        self.finish()
-        self.fresh()
-        self.finish()
-        # When
-        self.c.safety("battery", True)
-        self.finish()
-        self.fresh(replace(self.snapshot(), upower=True))
-        # Then
-        self.assertEqual(self.c.mode, Mode.MINE)
-        self.assertFalse(self.c.authorize())
-        self.assertEqual(self.io.jobs[-1].action, Action.STOP)
-
-    def test_benchmark_when_completed_restarts_normal_only_after_refresh(self) -> None:
-        # Given
-        self.running()
-        self.command(Verb.BENCHMARK)
-        self.finish()
-        self.fresh()
-        self.finish()
-        operation = self.c.operation
-        # When
-        self.c.benchmark_finished(operation)
-        self.finish()
-        # Then
-        self.assertEqual(self.c.mode, Mode.MINE)
-        self.assertTrue(self.c.collecting)
-        self.assertFalse(self.c.authorize())
 
     def test_reconciliation_when_snapshot_stales_inhibits_permission(self) -> None:
         # Given
@@ -188,14 +105,6 @@ class ControllerScenarios(ControllerFixture):
         # Then
         self.assertFalse(self.c.ready)
 
-    def test_debug_manual_when_real_pause_exists_never_clears_persistence(self) -> None:
-        # Given
-        self.command(Verb.PAUSE)
-        _ = self.c.handle(DebugCommand(Verb.DEBUG_SET, "manual"), ROOT)
-        # When
-        _ = self.c.handle(DebugCommand(Verb.DEBUG_CLEAR, "manual"), ROOT)
-        # Then
-        self.assertIn("manual", BlockerState(self.path).active())
 
     def test_duplicate_when_pause_or_hook_repeats_does_not_queue_more_jobs(self) -> None:
         # Given
@@ -212,7 +121,8 @@ class ControllerScenarios(ControllerFixture):
         # Given
         self.running()
         old = self.c.operation
-        self.command(Verb.RELOAD)
+        self.command(Verb.PAUSE)
+        self.command(Verb.RESUME)
         self.finish()
         self.fresh()
         self.io.operation = old
@@ -221,11 +131,6 @@ class ControllerScenarios(ControllerFixture):
         # Then
         self.assertFalse(allowed)
 
-    def test_execcondition_when_reply_is_not_literal_true_denies(self) -> None:
-        # Given / When / Then
-        for reply, expected in (({"ok": True}, 0), ({"ok": 1}, 1), ({"ok": False}, 1), ({}, 1)):
-            with patch("surplushash.controller_io.call", return_value=reply):
-                self.assertEqual(main(["__authorize_miner__"], geteuid=lambda: 0), expected)
 
     def test_shutdown_when_start_is_pending_denies_and_stops(self) -> None:
         # Given

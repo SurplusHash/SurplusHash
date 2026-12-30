@@ -167,7 +167,7 @@ jobs:
           interpreter=$(command -v python)
           mkdir -m 0700 "$scratch/empty-path"
           help=$(PATH="$scratch/empty-path" "$interpreter" -I -S -B \
-            "$scratch/app/surplushash/__main__.py" rootless --help)
+            "$scratch/app/surplushash/__main__.py" --help)
           [[ "$help" == *"{run,status,pause,resume}"* ]]
 
       - name: Push signed tag and publish verified prerelease

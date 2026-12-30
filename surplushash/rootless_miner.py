@@ -21,12 +21,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from threading import Event, Lock
 
-from .config import Config
-from .controller_io import Mode, Operation
-from .deployment import ENV
-from .miner_backend import BackendCapabilities
+from .config import Config, validate
+from .controller_io import Operation
+from .ipc import Document
 from .rootless_supervisor import MARKER, boottime, receive
-from .xmrig_config import JsonObject, new_token, render_config
 
 
 def open_trusted(path: Path, flags: int) -> int:
@@ -67,17 +65,23 @@ def open_binary(path: Path) -> int:
     return fd
 
 
-def rootless_config(cfg: Config) -> JsonObject:
-    if cfg.hugepages.enabled or cfg.cpu.mode == "custom":
-        raise ValueError("rootless mining requires spare or spare-capped CPU mode and hugepages disabled")
+def rootless_config(cfg: Config) -> Document:
+    if errors := validate(cfg):
+        raise ValueError("; ".join(errors))
     if not cfg.pool.host or not cfg.wallet:
-        raise ValueError("rootless mining requires a pool host and wallet")
-    document = render_config(cfg, new_token(), Path(cfg.xmrig.binary))
-    cpu = document["cpu"]
-    assert isinstance(cpu, dict)
-    cpu["huge-pages"] = False
-    document["http"] = {"enabled": False}
-    return document
+        raise ValueError("mining requires a pool host and wallet")
+    cpu: Document = {"enabled": True, "huge-pages": False}
+    if cfg.cpu.mode == "spare-capped":
+        cpu["max-threads-hint"] = cfg.cpu.max_threads_percent
+    return {
+        "autosave": False, "background": False, "colors": False, "syslog": False,
+        "print-time": 60, "donate-level": cfg.donate_level,
+        "pause-on-battery": False, "pause-on-active": 0,
+        "randomx": {"1gb-pages": False, "rdmsr": False, "wrmsr": False, "numa": True},
+        "cpu": cpu, "http": {"enabled": False},
+        "pools": [{"url": f"{cfg.pool.host}:{cfg.pool.port}", "user": cfg.wallet,
+                   "pass": cfg.pool.worker, "tls": cfg.pool.tls, "keepalive": True, "nicehash": False}],
+    }
 
 
 def config_fd(data: bytes) -> int:
@@ -110,8 +114,6 @@ class Session:
 
 
 class NamespaceMiner:
-    capabilities = BackendCapabilities(hugepage_leases=False)
-
     def __init__(self, state: int, lock: int) -> None:
         if os.getuid() == 0 or os.geteuid() == 0:
             raise OSError("the rootless miner requires an unprivileged account")
@@ -122,8 +124,6 @@ class NamespaceMiner:
         self.generation = 0
 
     def publish(self, cfg: Config, operation: Operation) -> None:
-        if operation.mode is not Mode.MINE:
-            raise ValueError("rootless benchmark is unavailable")
         with self.guard:
             generation = self.generation
         payload = json.dumps(rootless_config(cfg), allow_nan=False).encode()
@@ -157,7 +157,7 @@ class NamespaceMiner:
                     launcher = Path(__file__).with_name("rootless_supervisor.py").resolve()
                     session.process = subprocess.Popen(
                         (sys.executable, "-I", "-S", "-B", str(launcher), *map(str, fds), str(deadline)),
-                        pass_fds=fds, stdin=subprocess.DEVNULL, env=ENV, cwd="/", start_new_session=True,
+                        pass_fds=fds, stdin=subprocess.DEVNULL, env={"PATH": "/usr/bin:/bin", "LC_ALL": "C"}, cwd="/", start_new_session=True,
                     )
             finally:
                 session.spawned.set()

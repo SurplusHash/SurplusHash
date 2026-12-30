@@ -114,15 +114,8 @@ The same temporal checks apply to sustained memory pressure and memory windows.
 XMRig contributes to total CPU utilization, so that metric alone is a poor
 mining gate.
 
-## Deployment status
+## Deployment
 
-urllib3 is SurplusHash's first runtime dependency. The locked development
-environment supplies it, and Hypothesis remains development-only. Native v0.4
-release archives bundle the locked production wheel in `runtime-deps.zip`;
-application updates carry that dependency bundle with the application. Runtime
-imports use isolated Python mode and fail closed if urllib3 cannot be loaded.
-
-Only compatible pure Python wheels that Python can import directly from a ZIP
-are supported. Native extensions, `.pth` startup hooks and wheels that require
-installation-layout processing are rejected. The new native deployment has
-not yet undergone fresh VM lifecycle validation; see the v0.4.0 release notes.
+The signed offline archive bundles the locked urllib3 wheel in
+`runtime-deps.zip`. The launcher uses isolated Python imports. The wheel
+builder rejects native extensions and startup hooks.

@@ -10,15 +10,12 @@ from dataclasses import replace
 from itertools import combinations
 from pathlib import Path
 from typing import final
-from unittest.mock import patch
 
-from surplushash.__main__ import main
 from surplushash.controller import Controller
 from surplushash.controller_io import Action, Completion, Observation, Ports, Source, run_loop
-from surplushash.ipc import Command, DebugCommand, Gid, IPCError, Peer, Uid, Verb
+from surplushash.ipc import Command, Uid, Verb
 from surplushash.state import BLOCKERS, BlockerState
-
-from tests.controller_fixtures import ControllerFixture, FakePorts, ROOT
+from tests.controller_fixtures import ROOT, ControllerFixture, FakePorts
 from tests.controller_scenarios import ControllerScenarios as ControllerScenarios
 
 
@@ -32,8 +29,8 @@ class ControllerTests(ControllerFixture):
         self.fresh()
         self.finish()
         # Then
-        self.assertLess(self.io.trace.index("bind"), self.io.trace.index("ready"))
-        self.assertLess(self.io.trace.index("ready"), self.io.trace.index("start"))
+        self.assertTrue(self.c.ready)
+        self.assertEqual(self.io.trace[-1], "start")
 
     def test_inhibition_when_each_or_pair_of_blockers_is_active(self) -> None:
         # Given
@@ -45,7 +42,7 @@ class ControllerTests(ControllerFixture):
                 state = BlockerState(Path(directory) / "state", io.clock, 0)
                 if "manual" in names:
                     _ = state.set("manual", "paused", "test")
-                c = Controller(state, Ports(io, io, io, io.clock))
+                c = Controller(state, Ports(io, io, io.clock))
                 c.start()
                 c.observe(Observation(c.sample, 0, True, "battery" in names, False,
                                       ((Uid(1), "gaming" in names),), "thermal" in names))
@@ -141,35 +138,6 @@ class ControllerTests(ControllerFixture):
         self.assertIn("battery", self.state.active())
         self.assertFalse(self.c.authorize())
 
-    def test_hooks_when_users_overlap_union_is_preserved(self) -> None:
-        # Given
-        self.running()
-        self.command(Verb.GAMING_START, 1)
-        self.command(Verb.GAMING_START, 2)
-        generation = self.c.generation
-        # When
-        self.command(Verb.GAMING_END, 1)
-        self.command(Verb.GAMING_END, 1)
-        # Then
-        self.assertIn("gaming", self.state.active())
-        self.assertEqual(self.c.generation, generation)
-
-    def test_hook_end_when_provider_has_active_user_cannot_clear_it(self) -> None:
-        # Given
-        self.fresh(replace(self.snapshot(), gaming=((Uid(2), True), (Uid(1), False))))
-        # When
-        self.command(Verb.GAMING_END, 2)
-        # Then
-        self.assertIn("gaming", self.state.active())
-
-    def test_debug_clear_when_real_blocker_exists_preserves_it(self) -> None:
-        # Given
-        self.fresh(replace(self.snapshot(), thermal=True))
-        _ = self.c.handle(DebugCommand(Verb.DEBUG_SET, "thermal"), ROOT)
-        # When
-        _ = self.c.handle(DebugCommand(Verb.DEBUG_CLEAR, "thermal"), ROOT)
-        # Then
-        self.assertIn("thermal", self.state.active())
 
     def test_blocker_when_start_queued_revokes_generation_and_late_completion(self) -> None:
         # Given
@@ -187,47 +155,6 @@ class ControllerTests(ControllerFixture):
         self.assertEqual(self.io.jobs[-1].action, Action.STOP)
         self.assertFalse(self.c.running)
 
-    def test_notify_when_send_fails_never_starts(self) -> None:
-        # Given
-        self.io.notify_fails = True
-        # When
-        with self.assertLogs(level="ERROR"):
-            self.fresh()
-        # Then
-        self.assertFalse(self.c.ready)
-        self.assertNotIn("start", self.io.trace)
-
-    def test_update_when_cgroup_not_empty_keeps_launch_exclusion(self) -> None:
-        # Given
-        self.running()
-        token = self.c.acquire_update()
-        # When
-        with self.assertLogs(level="WARNING"):
-            self.finish(empty=False)
-        # Then
-        self.assertFalse(self.c.update_ready(token))
-        self.assertFalse(self.c.release_update(token))
-        self.assertFalse(self.c.authorize())
-
-    def test_reload_when_stop_succeeds_requires_fresh_reauthorization(self) -> None:
-        # Given
-        self.running()
-        old = self.c.operation
-        # When
-        self.command(Verb.RELOAD)
-        self.finish()
-        # Then
-        self.assertNotEqual(old, self.c.operation)
-        self.assertTrue(self.c.collecting)
-        self.assertFalse(self.c.authorize())
-
-    def test_authorization_when_nonroot_or_socket_unavailable_denies(self) -> None:
-        # Given
-        self.running()
-        # When / Then
-        self.assertFalse(self.c.handle(Command(Verb.AUTHORIZE_START), Peer(Uid(1), Gid(1)))["ok"])
-        with patch("surplushash.controller_io.call", side_effect=IPCError("timeout")):
-            self.assertEqual(main(["__authorize_miner__"], geteuid=lambda: 0), 1)
 
     def test_selector_when_safety_and_completion_ready_dispatches_safety_first(self) -> None:
         # Given

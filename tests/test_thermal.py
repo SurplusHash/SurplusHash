@@ -1,10 +1,10 @@
 """Deterministic fixture hwmon discovery, parsing and hysteresis tests."""
 
+import unittest
 from dataclasses import FrozenInstanceError
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import final
-import unittest
 from unittest.mock import patch
 
 from surplushash import thermal
@@ -12,8 +12,8 @@ from surplushash import thermal
 
 @final
 class ThermalTests(unittest.TestCase):
-    def __init__(self, methodName: str = "runTest") -> None:
-        super().__init__(methodName)
+    def __init__(self, method_name: str = "runTest") -> None:
+        super().__init__(method_name)
         self.tmp = TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
@@ -98,7 +98,7 @@ class ThermalTests(unittest.TestCase):
         sensor = self.sensor()
         # When / Then
         with self.assertRaises(FrozenInstanceError):
-            setattr(sensor, "driver", "amdgpu")
+            sensor.driver = "amdgpu"
 
     def test_exact_celsius_when_integer_millidegrees(self) -> None:
         for raw, expected in (("45123\n", 45.123), ("85000", 85.0), ("-1000\n", -1.0), ("0", 0.0)):
