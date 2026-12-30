@@ -19,22 +19,22 @@ name = "available_memory"
 url = "https://monitor.example.internal/prometheus"
 query = '''
 (
-  node_memory_MemAvailable_bytes{job="node",instance="nas:9100"}
-  / node_memory_MemTotal_bytes{job="node",instance="nas:9100"}
+  node_memory_MemAvailable_bytes{job="node",instance="headless-server:9100"}
+  / node_memory_MemTotal_bytes{job="node",instance="headless-server:9100"}
   > bool 0.20
 )
-and on (job, instance) (up{job="node",instance="nas:9100"} == 1)
+and on (job, instance) (up{job="node",instance="headless-server:9100"} == 1)
 and on (job, instance) (
-  time() - timestamp(node_memory_MemAvailable_bytes{job="node",instance="nas:9100"}) < 30
+  time() - timestamp(node_memory_MemAvailable_bytes{job="node",instance="headless-server:9100"}) < 30
 )
 and on (job, instance) (
-  time() - timestamp(node_memory_MemTotal_bytes{job="node",instance="nas:9100"}) < 30
+  time() - timestamp(node_memory_MemTotal_bytes{job="node",instance="headless-server:9100"}) < 30
 )
 and on (job, instance) (
-  count_over_time(node_memory_MemAvailable_bytes{job="node",instance="nas:9100"}[5m]) >= 18
+  count_over_time(node_memory_MemAvailable_bytes{job="node",instance="headless-server:9100"}[5m]) >= 18
 )
 and on (job, instance) (
-  count_over_time(node_memory_MemTotal_bytes{job="node",instance="nas:9100"}[5m]) >= 18
+  count_over_time(node_memory_MemTotal_bytes{job="node",instance="headless-server:9100"}[5m]) >= 18
 )
 '''
 poll_interval_seconds = 10
@@ -44,7 +44,7 @@ max_lease_seconds = 30
 [[external.policies]]
 name = "io_pressure"
 url = "https://monitor.example.internal/prometheus"
-query = 'rate(node_pressure_io_waiting_seconds_total{job="node",instance="nas:9100"}[5m]) < bool 0.05'
+query = 'rate(node_pressure_io_waiting_seconds_total{job="node",instance="headless-server:9100"}[5m]) < bool 0.05'
 poll_interval_seconds = 10
 request_timeout_seconds = 3
 max_lease_seconds = 30

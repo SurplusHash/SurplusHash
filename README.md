@@ -1,12 +1,12 @@
 # SurplusHash
 
-> **Experimental v0.4.0 release preparation — not yet published.** SurplusHash is a young system-level project.
+> **Experimental v0.5.0.** SurplusHash supports systemd deployment and experimental rootless Linux deployment.
 > It has been tested on a limited set of Linux distributions. Review this
 > README, `SECURITY.md`, `docs/platforms.md`, and the limitations section
 > before installing on a machine you care about.
 
 Release scope and limitations are in the
-[v0.4.0 release notes](docs/release-0.4.0.md); the
+[v0.5.0 release notes](docs/release-0.5.0.md); the
 [candidate report](docs/release-0.2-candidate.md) preserves historical evidence.
 For a supervised installation
 and real-game tests, use the [owner checklist](docs/testing-0.2-owner.md).
@@ -74,7 +74,8 @@ not that it authenticated this exact image or certified all derivatives/hardware
 **UNSUPPORTED:** NixOS (imperative installer cannot operate within the Nix store model), Proxmox VE (hypervisor host; scheduling and thermal risks not mitigated).
 
 The system installer has the requirements below. For a dedicated account on a
-Linux host with unprivileged user and PID namespaces, see [rootless mode](docs/rootless.md).
+Linux host with unprivileged user and PID namespaces, see the
+[experimental rootless Linux deployment guide](docs/rootless.md).
 
 Requirements:
 
@@ -344,16 +345,16 @@ name = "available_memory"
 url = "https://monitor.example.internal/prometheus"
 query = '''
 (
-  node_memory_MemAvailable_bytes{job="node",instance="nas:9100"}
-  / node_memory_MemTotal_bytes{job="node",instance="nas:9100"}
+  node_memory_MemAvailable_bytes{job="node",instance="headless-server:9100"}
+  / node_memory_MemTotal_bytes{job="node",instance="headless-server:9100"}
   > bool 0.20
 )
-and on (job, instance) (up{job="node",instance="nas:9100"} == 1)
+and on (job, instance) (up{job="node",instance="headless-server:9100"} == 1)
 and on (job, instance) (
-  time() - timestamp(node_memory_MemAvailable_bytes{job="node",instance="nas:9100"}) < 30
+  time() - timestamp(node_memory_MemAvailable_bytes{job="node",instance="headless-server:9100"}) < 30
 )
 and on (job, instance) (
-  time() - timestamp(node_memory_MemTotal_bytes{job="node",instance="nas:9100"}) < 30
+  time() - timestamp(node_memory_MemTotal_bytes{job="node",instance="headless-server:9100"}) < 30
 )
 '''
 poll_interval_seconds = 10
@@ -800,4 +801,4 @@ contact upstream XMRig for SurplusHash-specific problems.
 
 For security issues, see `SECURITY.md`.
 
-Release automation and maintainer setup are documented in [the v0.4.0 release notes](docs/release-0.4.0.md).
+Release dispatch and acceptance are documented in [the v0.5.0 release notes](docs/release-0.5.0.md).

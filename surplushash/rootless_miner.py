@@ -156,7 +156,7 @@ class NamespaceMiner:
                     fds = (child.fileno(), binary, config, self.state, self.lock)
                     launcher = Path(__file__).with_name("rootless_supervisor.py").resolve()
                     session.process = subprocess.Popen(
-                        (sys.executable, "-I", "-B", str(launcher), *map(str, fds), str(deadline)),
+                        (sys.executable, "-I", "-S", "-B", str(launcher), *map(str, fds), str(deadline)),
                         pass_fds=fds, stdin=subprocess.DEVNULL, env=ENV, cwd="/", start_new_session=True,
                     )
             finally:

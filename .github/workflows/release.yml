@@ -107,22 +107,7 @@ jobs:
           OUTPUT: ${{ steps.prepare.outputs.output }}
         run: |
           python3 qa/build_release.py --commit "$GITHUB_SHA" --prepare-only --output "$OUTPUT"
-          python - "$OUTPUT" "$VERSION" "$GITHUB_SHA" <<'PY'
-          import sys
-          from pathlib import Path
-          from tempfile import TemporaryDirectory
-          from qa.check_artifacts import check
-          from surplushash.app_release import extract_archive
-
-          output, version, commit = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
-          archive = output / f"surplushash-{version}-bundle-v2.tar.gz"
-          # Extraction also requires runtime-deps.zip.
-          with TemporaryDirectory() as work:
-              source = Path(work) / "source"
-              if extract_archive(archive, source) != (version, commit):
-                  raise SystemExit("Prepared bundle version or commit disagrees with release source")
-              check(output, source=source, version=version)
-          PY
+          python -m qa.check_artifacts "$OUTPUT" --bundle-commit "$GITHUB_SHA"
 
       - name: Sign and verify archive and tag
         env:
@@ -170,6 +155,20 @@ jobs:
               END { exit !(good == 1 && valid == 1 && matched && !bad) }
             ' || { echo "Tag signature did not verify against the pinned application certificate." >&2; exit 1; }
           test "$(git rev-parse "$TAG^{commit}")" = "$GITHUB_SHA"
+
+      - name: Launch rootless CLI from the authenticated bundle
+        env:
+          OUTPUT: ${{ steps.prepare.outputs.output }}
+        run: |
+          scratch=$(mktemp -d "$RUNNER_TEMP/surplushash-rootless.XXXXXX")
+          trap 'rm -rf -- "$scratch"' EXIT
+          python -I -S -B qa/stage_rootless.py --version "$VERSION" \
+            "$OUTPUT/surplushash-$VERSION-bundle-v2.tar.gz" "$scratch/app"
+          interpreter=$(command -v python)
+          mkdir -m 0700 "$scratch/empty-path"
+          help=$(PATH="$scratch/empty-path" "$interpreter" -I -S -B \
+            "$scratch/app/surplushash/__main__.py" rootless --help)
+          [[ "$help" == *"{run,status,pause,resume}"* ]]
 
       - name: Push signed tag and publish verified prerelease
         env:

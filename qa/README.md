@@ -114,3 +114,11 @@ uv build
 CI covers Python 3.11–3.14, scoped release lint, documentation inventory and clean
 builds with urllib3 as the sole runtime dependency and GPL/notice inspection. CI does
 not run privileged/destructive VM acceptance or certify hardware/gameplay.
+
+## Rootless lifecycle smoke
+
+The [rootless deployment guide](../docs/rootless.md#acceptance-test) gives the
+native capability probe and smoke commands. Run the standalone smoke with
+the actual unprivileged deployment account and the harmless
+`fixtures/rootless_workload.c` ELF. The test uses its own scratch state and
+requires no XMRig, pool, systemd or VM.

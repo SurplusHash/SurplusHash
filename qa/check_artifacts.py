@@ -1,9 +1,12 @@
 """Read-only wheel/sdist licence, source and dependency checks (stdlib only)."""
 
+import argparse
 import email
 import re
+import subprocess
 import sys
 import tarfile
+import tempfile
 import zipfile
 from pathlib import Path
 
@@ -36,5 +39,35 @@ def check(directory: Path, *, source: Path | None = None, version: str | None = 
     print("Artifacts passed: source, GPL/attribution, urllib3 as the only runtime dependency")
 
 
+def check_bundle(directory: Path, commit: str) -> None:
+    from surplushash import __version__
+    from surplushash.app_release import extract_archive
+
+    archive = directory / f"surplushash-{__version__}-bundle-v2.tar.gz"
+    with tempfile.TemporaryDirectory(prefix="surplushash-bundle-check-") as work:
+        source = Path(work) / "source"
+        if extract_archive(archive, source) != (__version__, commit):
+            raise ValueError("Bundle version or commit disagrees with release source")
+        check(directory, source=source, version=__version__)
+        cli = source / "surplushash/__main__.py"
+        empty_path = Path(work) / "empty-path"
+        empty_path.mkdir()
+        result = subprocess.run(
+            [sys.executable, "-I", "-S", "-B", str(cli), "rootless", "--help"],
+            cwd=work, env={"PATH": str(empty_path), "PYTHONPATH": work},
+            stdout=subprocess.PIPE, text=True, check=True, timeout=15,
+        )
+        if "{run,status,pause,resume}" not in result.stdout:
+            raise ValueError("Bundled CLI did not expose rootless commands")
+        print("Bundle passed: isolated rootless CLI smoke")
+
+
 if __name__ == "__main__":
-    check(Path(sys.argv[1]))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("directory", type=Path)
+    parser.add_argument("--bundle-commit", help="check the bundle built from this full source SHA")
+    args = parser.parse_args()
+    if args.bundle_commit:
+        check_bundle(args.directory, args.bundle_commit)
+    else:
+        check(args.directory)
