@@ -4,8 +4,8 @@
 """Supervision inventory for the intended unprivileged account.
 
 Run inside the environment that will host SurplusHash. The default inventory
-is read-only. Verify workload placement and termination in a disposable VM
-before enabling a backend.
+is read-only. Run the lifecycle smoke test on the target environment before
+enabling the backend.
 """
 
 from __future__ import annotations
@@ -142,7 +142,7 @@ def pidfd_available() -> bool:
 
 def pid_namespace_check() -> str:
     try:
-        result = subprocess.run([sys.executable, "-I", "-c", _NAMESPACE_CHECK],
+        result = subprocess.run([sys.executable, "-I", "-S", "-B", "-c", _NAMESPACE_CHECK],
                                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=3,
                                 check=False, text=True)
     except subprocess.TimeoutExpired:

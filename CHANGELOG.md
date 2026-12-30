@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-30
+
+**Experimental rootless deployment.** Run SurplusHash and XMRig under a
+dedicated account on Linux without systemd. Maintainer acceptance on the
+target Linux host is pending.
+
+### Added
+
+- Rootless foreground operation, local status and persistent manual pause.
+- A PID-namespace watchdog with sealed config, a controller lease and
+  fail-closed restart handling.
+- An offline signed deployment procedure using the existing bundle-v2 format
+  and the pinned project signing key. Keep XMRig separately provisioned.
+- A native lifecycle smoke test that uses a harmless ELF and requires no pool.
+
+### Deployment
+
+- Follow the [rootless deployment guide](docs/rootless.md) for capability checks,
+  signed installation, and manual update, rollback and uninstall.
+- The system-mode installer and signed updater continue to use bundle-v2.
+  See the [v0.5.0 release notes](docs/release-0.5.0.md) for release scope
+  and maintainer acceptance steps.
+
 ## [0.4.1] - 2026-12-28
 
 ### Fixed
@@ -202,7 +225,8 @@ migration from earlier releases. See [release notes](docs/release-0.4.0.md).
 
 - This is an experimental first release. See `README.md` for v1 limitations.
 
-[Unreleased]: https://github.com/SurplusHash/SurplusHash/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/SurplusHash/SurplusHash/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/SurplusHash/SurplusHash/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/SurplusHash/SurplusHash/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/SurplusHash/SurplusHash/compare/v0.3.0...v0.4.0
 [0.2.1]: https://github.com/SurplusHash/SurplusHash/releases/tag/v0.2.1

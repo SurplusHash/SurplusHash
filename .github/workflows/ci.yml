@@ -63,6 +63,8 @@ jobs:
           surplushash/xmrig_paths.py tests/test_manifest_read_limits.py
           surplushash/external_config.py surplushash/external_policy.py
           tests/test_external_policy.py tests/test_external_controller.py
+          qa/rootless_lifecycle_smoke.py qa/rootless_probe.py qa/stage_rootless.py
+          surplushash/rootless_miner.py
 
   package-build:
     runs-on: ubuntu-24.04
@@ -76,8 +78,8 @@ jobs:
 
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
-      - name: Build wheel and sdist
-        run: uv build
+      - name: Build wheel, sdist and unsigned release bundle
+        run: python qa/build_release.py --commit "$GITHUB_SHA" --prepare-only
 
-      - name: Verify shipped attribution and runtime dependency
-        run: python qa/check_artifacts.py dist
+      - name: Verify shipped sources, runtime dependency and rootless CLI
+        run: python -m qa.check_artifacts dist --bundle-commit "$GITHUB_SHA"

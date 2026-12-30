@@ -60,6 +60,8 @@ proof, integrity or restoration cannot be established, inhibition/evidence remai
 and the concrete failure is reported; there is no force-clear option. Preserve
 foreign contents and ask the maintainer rather than removing safety records.
 
-SurplusHash 0.4.1 retains the signed bundle-v2 format used by 0.4.0. Existing
-0.4.0 installations can use the normal signed update procedure above; the
+SurplusHash 0.5.0 retains the signed bundle-v2 format used by 0.4.x. Existing
+0.4.x system-mode installations can use the normal signed update procedure above; the
 application and its bundled runtime dependencies are updated together.
+
+For rootless deployments, use the [manual signed update and rollback procedure](rootless.md).
