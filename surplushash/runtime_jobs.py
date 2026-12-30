@@ -22,11 +22,13 @@ from .miner_backend import MinerBackend, OperationResources
 class Jobs:
     def __init__(self, cfg: Config, enqueue: Callable[[Callable[[], None]], None],
                  *, backend: MinerBackend, resources: OperationResources | None = None,
-                 clock: Callable[[], float] = time.monotonic) -> None:
+                 clock: Callable[[], float] = time.monotonic,
+                 revoke: Callable[[], None] | None = None) -> None:
         self.cfg, self.enqueue = cfg, enqueue
         self.resources = resources
         self.backend = backend
         self.clock = clock
+        self.revoke = revoke
         self.worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="miner-job")
         self.epoch = 0
         self.vacant_epoch: int | None = None
@@ -53,6 +55,8 @@ class Jobs:
         self.epoch += 1
         self.operation = None
         self.watched = None
+        if self.revoke is not None:
+            self.revoke()
 
     def published(self) -> Operation | None:
         return self.operation
