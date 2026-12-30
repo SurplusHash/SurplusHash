@@ -25,6 +25,7 @@ from surplushash.controller import Controller
 from surplushash.controller_io import Job, Ports, SampleId
 from surplushash.runtime import Lifecycle
 from surplushash.state import BlockerState
+from surplushash.system_runtime import SystemdLifecycle
 
 REPOSITORY = Path(__file__).resolve().parents[1]
 
@@ -48,7 +49,7 @@ class _Jobs:
 def _ports(root: Path) -> Ports:
     bound = threading.Event()
     bound.set()
-    return Ports(_Providers(), _Jobs(), Lifecycle(bound, str(root / "notify.sock")), lambda: 0.0)
+    return Ports(_Providers(), _Jobs(), Lifecycle(bound, SystemdLifecycle(str(root / "notify.sock"))), lambda: 0.0)
 
 
 def _provision(root: Path) -> Path:
@@ -143,12 +144,13 @@ def test_state_path_override_used(tmp_path: Path) -> None:
 def test_runtime_entry_scrubs_hostile_environment() -> None:
     """Runtime refuses hostile environment variables and path overrides (task-16 contract)."""
     import inspect
-    from surplushash import config, runtime
+
+    from surplushash import config, system_runtime
 
     config_source = inspect.getsource(config.load)
     assert "SURPLUSHASH_CONFIG" not in config_source
 
-    run_source = inspect.getsource(runtime.run)
+    run_source = inspect.getsource(system_runtime.system_profile)
     assert "SURPLUSHASH_RUN_DIR" in run_source
     assert "SURPLUSHASH_HWMON_ROOT" in run_source
     assert "SURPLUSHASH_STATE_FILE" in run_source

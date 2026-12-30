@@ -26,7 +26,7 @@ from .hugepages import LeaseManager
 from .install_manifest import StoreContext, StoreError, locked_store
 from .lifecycle import retire
 from .lifecycle_lease import LeaseError, LeaseStore
-from .runtime_jobs import empty
+from .systemd_miner import empty
 from .xmrig_layout import InstallError
 from .xmrig_ledger import Artifact, GroupIdentity, Installer, UserIdentity
 from .xmrig_paths import PathTrust

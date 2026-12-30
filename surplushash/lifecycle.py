@@ -29,9 +29,10 @@ from typing import Final
 from uuid import uuid4
 
 from .lifecycle_lease import LEASE_PATH, LeaseError, LeaseStore
+from .paths import SYSTEM_PATHS
 from .xmrig_paths import PathTrust
 
-LIFECYCLE_PATH: Final = Path("/var/lib/surplushash/lifecycle.json")
+LIFECYCLE_PATH: Final = SYSTEM_PATHS.retirement_latch
 _ANCHOR_FLAGS: Final = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
 _FILE_FLAGS: Final = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
 

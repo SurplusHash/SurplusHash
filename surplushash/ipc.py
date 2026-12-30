@@ -19,12 +19,14 @@ import threading
 import time
 from collections import deque
 from collections.abc import Callable
+from contextlib import ExitStack
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 from threading import Event
 from typing import Final, Literal, NewType, TypeAlias, TypeGuard
 
+from .deployment import Tree
 from .paths import CONTROL_SOCK
 from .state import BLOCKERS
 
@@ -311,61 +313,82 @@ def _dispatch(connection: socket.socket, handler: Handler) -> None:
         raise IPCError("connection error") from exc
 
 
-def serve(sock_path: str | Path, handler: Handler, stop_event: Event, *, bound: Event | None = None) -> None:
+@dataclass(frozen=True, slots=True)
+class SocketOwnership:
+    """Explicit ownership for a preprovisioned, descriptor-pinned IPC directory."""
+
+    tree: Tree
+    gid: int
+
+
+def serve(sock_path: str | Path, handler: Handler, stop_event: Event, *, bound: Event | None = None,
+          ownership: SocketOwnership | None = None) -> None:
     """Accept nonblocking; each connection has a total bounded receive/send budget.
 
-    Handler must be nonblocking: controller lifecycle/observation work belongs outside
-    this transport loop. Socket filesystem access is group-gated by the kernel.
+    Socket filesystem access is group-gated by the kernel. A supplied ownership
+    policy requires an existing protected directory beneath its trusted anchor.
     """
-    expected = socket_path()
-    if Path(sock_path) != expected:
+    expected = Path(sock_path)
+    if ownership is None and expected != socket_path():
         raise IPCError("unexpected socket path")
+    name = expected.name
     identity: tuple[int, int] | None = None
     try:
-        expected.parent.mkdir(mode=0o750, exist_ok=True)
-        fd = os.open(expected.parent, os.O_DIRECTORY | os.O_NOFOLLOW | os.O_RDONLY)
-        try:
+        with ExitStack() as stack:
+            if ownership is None:
+                expected.parent.mkdir(mode=0o750, exist_ok=True)
+                fd = os.open(expected.parent, os.O_DIRECTORY | os.O_NOFOLLOW | os.O_RDONLY)
+                _ = stack.callback(os.close, fd)
+                trusted_uid = os.geteuid() if os.environ.get("SURPLUSHASH_RUN_DIR") else 0
+            else:
+                logical = Path("/") / expected.parent.relative_to(ownership.tree.root)
+                fd = ownership.tree.pin(stack, str(logical))
+                trusted_uid = ownership.tree.uid
             info = os.fstat(fd)
-            trusted_uid = os.geteuid() if os.environ.get("SURPLUSHASH_RUN_DIR") else 0
             if info.st_uid != trusted_uid or info.st_mode & 0o022:
                 raise IPCError("unsafe run directory")
-            _directory_owner(fd)
+            if ownership is None:
+                _directory_owner(fd)
+            elif info.st_gid != ownership.gid:
+                raise IPCError("unexpected run directory group")
             os.fchmod(fd, 0o750)
-            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as listener, selectors.DefaultSelector() as selector:
-                # Bind relative to the pinned directory; never unlink preexisting entries.
-                listener.bind(f"/proc/self/fd/{fd}/control.sock")
-                info = os.stat("control.sock", dir_fd=fd, follow_symlinks=False)
-                identity = (info.st_dev, info.st_ino)
-                _socket_owner(fd)
-                os.chmod("control.sock", 0o660, dir_fd=fd)
-                listener.listen(16)
-                listener.setblocking(False)
-                if bound is not None:
-                    bound.set()
-                _ = selector.register(listener, selectors.EVENT_READ)
-                while not stop_event.is_set():
-                    for _key, _mask in selector.select(0.05):
-                        connection = listener.accept()[0]
-                        with connection:
-                            try:
-                                _dispatch(connection, handler)
-                            except IPCError:
-                                LOGGER.warning("control connection closed")
-        finally:
             try:
-                if identity is not None:
-                    info = os.stat("control.sock", dir_fd=fd, follow_symlinks=False)
-                    if stat.S_ISSOCK(info.st_mode) and (info.st_dev, info.st_ino) == identity:
-                        os.unlink("control.sock", dir_fd=fd)
-            except FileNotFoundError:
-                identity = None
+                with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as listener, selectors.DefaultSelector() as selector:
+                    # Bind relative to the pinned directory; never unlink preexisting entries.
+                    listener.bind(f"/proc/self/fd/{fd}/{name}")
+                    info = os.stat(name, dir_fd=fd, follow_symlinks=False)
+                    identity = (info.st_dev, info.st_ino)
+                    if ownership is None:
+                        _socket_owner(fd)
+                    else:
+                        os.chown(name, trusted_uid, ownership.gid, dir_fd=fd, follow_symlinks=False)
+                    os.chmod(name, 0o660, dir_fd=fd)
+                    listener.listen(16)
+                    listener.setblocking(False)
+                    if bound is not None:
+                        bound.set()
+                    _ = selector.register(listener, selectors.EVENT_READ)
+                    while not stop_event.is_set():
+                        for _key, _mask in selector.select(0.05):
+                            connection = listener.accept()[0]
+                            with connection:
+                                try:
+                                    _dispatch(connection, handler)
+                                except IPCError:
+                                    LOGGER.warning("control connection closed")
             finally:
-                os.close(fd)
-    except (OSError, KeyError) as exc:
+                if identity is not None:
+                    try:
+                        info = os.stat(name, dir_fd=fd, follow_symlinks=False)
+                        if stat.S_ISSOCK(info.st_mode) and (info.st_dev, info.st_ino) == identity:
+                            os.unlink(name, dir_fd=fd)
+                    except FileNotFoundError:
+                        pass
+    except (OSError, KeyError, RuntimeError, ValueError) as exc:
         raise IPCError("socket setup or connection error") from exc
 
 
-def call(cmd: Document, timeout: float = 5) -> Document:
+def call(cmd: Document, timeout: float = 5, *, path: Path | None = None) -> Document:
     """One command per connection; a single deadline covers connect/send/receive."""
     if not math.isfinite(timeout) or timeout <= 0:
         raise IPCError("invalid timeout")
@@ -375,7 +398,7 @@ def call(cmd: Document, timeout: float = 5) -> Document:
     try:
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
             connection.settimeout(timeout)
-            connection.connect(str(socket_path()))
+            connection.connect(str(socket_path() if path is None else path))
             connection.sendall(frame)
             return _document(_frame(connection, deadline))
     except TimeoutError as exc:

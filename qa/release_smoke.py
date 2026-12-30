@@ -81,7 +81,7 @@ class Smoke:
 
     @staticmethod
     def empty() -> bool:
-        from surplushash.runtime_jobs import empty
+        from surplushash.systemd_miner import empty
 
         return empty()
 

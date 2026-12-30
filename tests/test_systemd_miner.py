@@ -10,8 +10,10 @@ import pytest
 
 from surplushash import config, systemd_miner
 from surplushash.controller_io import Action, Completion, Generation, Job, Mode, Operation
-from surplushash.hugepages import LeaseManager
+from surplushash.hugepages import LeaseManager, Result
+from surplushash.paths import SYSTEM_PATHS
 from surplushash.runtime_jobs import Jobs
+from surplushash.system_runtime import SystemHugepages
 
 SYSTEMCTL = "/usr/bin/systemctl"
 UNIT = "surplushash-xmrig.service"
@@ -38,9 +40,11 @@ def test_systemd_start_preserves_publication_authorization_and_activation_order(
         patch.object(systemd_miner, "checked", trace.checked),
         patch.object(LeaseManager, "reserve_after_authorization", trace.reserve),
     ):
-        jobs = Jobs(cfg, lambda callback: callback(), backend=systemd_miner.SYSTEMD_MINER,
-                    clock=lambda: 0.0)
+        backend = systemd_miner.SystemdMiner(clock=lambda: 0.0)
+        jobs = Jobs(cfg, lambda callback: callback(), backend=backend, clock=lambda: 0.0,
+                    resources=SystemHugepages(cfg, SYSTEM_PATHS, backend))
         try:
+            jobs.vacant_epoch = jobs.epoch
             jobs.authorize = trace.authorize
             jobs.finish = completion.append
             job = Job(Action.START, op, deadline=5.0)
@@ -50,10 +54,11 @@ def test_systemd_start_preserves_publication_authorization_and_activation_order(
         finally:
             jobs.close()
 
-    expected = [call.publish(cfg, 7, "mine"), call.authorize()]
+    expected = [call.publish(cfg, 7, "mine", paths=SYSTEM_PATHS), call.authorize(op)]
     if authorized:
         expected += [
             call.reserve(cfg.hugepages.enabled, None, cfg.hugepages.pages, authorized=True),
+            call.authorize(op),
             call.checked((SYSTEMCTL, "start", UNIT), 3),
             call.checked(SHOW_ACTIVE, 1),
         ]
@@ -78,14 +83,17 @@ def test_systemd_stop_requires_recursive_empty_proof_before_cleanup(
     completion: list[Completion] = []
     trace = Mock()
     trace.checked.side_effect = ("", f"ActiveState=deactivating\nSubState=stop\nControlGroup=/system.slice/{UNIT}")
+    trace.cleanup.return_value = Result("idle")
     times = iter((1.0, 2.0, 3.0))
     with (
         patch.object(systemd_miner, "CGROUP_ROOT", tmp_path),
         patch.object(systemd_miner, "checked", trace.checked),
         patch.object(LeaseManager, "cleanup", trace.cleanup),
     ):
-        jobs = Jobs(config.Config(), lambda callback: callback(), backend=systemd_miner.SYSTEMD_MINER,
-                    clock=lambda: next(times))
+        cfg = config.Config()
+        backend = systemd_miner.SystemdMiner(clock=lambda: 0.0)
+        jobs = Jobs(cfg, lambda callback: callback(), backend=backend, clock=lambda: next(times),
+                    resources=SystemHugepages(cfg, SYSTEM_PATHS, backend))
         try:
             jobs.finish = completion.append
             job = Job(Action.STOP, Operation(Generation(7), Mode.MINE), deadline=5.0)
@@ -112,3 +120,24 @@ def test_systemd_empty_proof_handles_manager_states(reply: str | OSError, empty:
     with patch.object(systemd_miner, "checked", side_effect=[reply]) as checked:
         assert systemd_miner.SYSTEMD_MINER.empty() is empty
     checked.assert_called_once_with(SHOW_GROUP, 1)
+
+
+def test_systemd_start_enforces_exact_operation_and_shared_deadline() -> None:
+    now = 1.0
+    backend = systemd_miner.SystemdMiner(clock=lambda: now)
+    operation = Operation(Generation(7), Mode.MINE)
+
+    def checked(argv: tuple[str, ...], timeout: float) -> str:
+        nonlocal now
+        assert argv == (SYSTEMCTL, "start", UNIT)
+        assert timeout == 0.25
+        now = 1.25
+        return ""
+
+    with patch.object(systemd_miner, "publish"), patch.object(systemd_miner, "checked", side_effect=checked) as command:
+        backend.publish(config.Config(), operation)
+        assert not backend.start(Operation(Generation(8), Mode.MINE), 1.25, lambda: True)
+        assert not backend.start(operation, 1.0, lambda: True)
+        command.assert_not_called()
+        assert not backend.start(operation, 1.25, lambda: True)
+        command.assert_called_once()

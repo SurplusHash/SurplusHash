@@ -26,8 +26,8 @@ from surplushash.hugepages import LeaseManager, _count
 from surplushash.install_manifest import StoreContext, locked_store
 from surplushash.layout import probe
 from surplushash.lifecycle_lease import _decode
-from surplushash.runtime import _remove_runtime
-from surplushash.runtime_jobs import empty
+from surplushash.system_runtime import _remove_runtime
+from surplushash.systemd_miner import empty
 from surplushash.xmrig_ledger import GroupIdentity, Installer, UserIdentity, leaf_identity
 from surplushash.xmrig_manifest import Manifest, VersionRecord, format_manifest, inventory_digest
 from surplushash.xmrig_paths import FILE_FLAGS

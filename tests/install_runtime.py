@@ -16,6 +16,7 @@ from surplushash import __main__, runtime_spec
 from surplushash.controller_io import Job, Observation, Ports, SampleId
 from surplushash.runtime import Lifecycle, initialize
 from surplushash.state import BlockerState
+from surplushash.system_runtime import SystemdLifecycle
 
 
 @final
@@ -71,7 +72,7 @@ class RuntimeTests(unittest.TestCase):
             listener.settimeout(1)
             bound = threading.Event()
             bound.set()
-            owner = initialize(BlockerState(root / "state.json"), Ports(FixtureProviders(), FixtureJobs(), Lifecycle(bound, address), lambda: 0.0))
+            owner = initialize(BlockerState(root / "state.json"), Ports(FixtureProviders(), FixtureJobs(), Lifecycle(bound, SystemdLifecycle(address)), lambda: 0.0))
             self.assertFalse(owner.ready)
             # When
             owner.observe(Observation(owner.sample, 0.0, False, None, None, (), False))

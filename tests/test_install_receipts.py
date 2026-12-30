@@ -241,7 +241,7 @@ class BootstrapShellTests(unittest.TestCase):
         for name in ("surplushash.service.in", "surplushash-xmrig.service.in"):
             _ = (repo / "systemd" / name).write_text("[Unit]\n")
         source = (Path(__file__).resolve().parents[1] / "install.sh").read_text()
-        executable = 'exec python3 -I -B "$source_package/__main__.py" install "$@"'
+        executable = 'exec python3 -I -S -B "$source_package/__main__.py" install "$@"'
         self.assertIn(executable, source)
         _ = (repo / "install.sh").write_text(source.replace(executable, 'printf "%s\\n" install "$@"'))
         answers = self.root / "answers.toml"

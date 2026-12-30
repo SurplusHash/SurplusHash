@@ -22,11 +22,13 @@ from surplushash.controller_io import (
     SampleId,
 )
 from surplushash.gaming_scan import ScanResult
-from surplushash.hugepages import LeaseManager
+from surplushash.hugepages import LeaseManager, Result
+from surplushash.paths import SYSTEM_PATHS
 from surplushash.runtime import Providers
 from surplushash.runtime_jobs import Jobs
 from surplushash.state import BlockerState
-from surplushash.systemd_miner import SYSTEMD_MINER
+from surplushash.system_runtime import SystemHugepages
+from surplushash.systemd_miner import SYSTEMD_MINER, SystemdMiner
 from tests.controller_fixtures import FakePorts
 
 
@@ -166,6 +168,7 @@ def test_jobs_rejects_start_after_stop_requested() -> None:
     jobs.finish = enqueued.append
     try:
         start = Job(Action.START, Operation(Generation(1), Mode.MINE), 5.0, 0.0)
+        jobs.vacant_epoch = jobs.epoch
         jobs.stop_requested_at = 1.0
         # When the queued START is dispatched
         with patch("surplushash.systemd_miner.publish") as publish_mock, patch("surplushash.systemd_miner.checked") as checked_mock:
@@ -182,12 +185,17 @@ def test_jobs_dates_proof_separately_from_cleanup() -> None:
     # Given three distinct clock readings for request, proof and cleanup
     moments = iter([10.0, 11.0, 12.0])
     enqueued: list[Completion] = []
-    jobs = Jobs(config.Config(), lambda thunk: thunk(), backend=SYSTEMD_MINER, clock=lambda: next(moments))
+    cfg = config.Config()
+    backend = SystemdMiner(clock=lambda: 0.0)
+    resources = SystemHugepages(cfg, SYSTEM_PATHS, backend)
+    jobs = Jobs(cfg, lambda thunk: thunk(), backend=backend, resources=resources, clock=lambda: next(moments))
     jobs.finish = enqueued.append
     try:
-        with patch("surplushash.systemd_miner.checked", return_value=""), patch.object(
-            SYSTEMD_MINER, "empty", return_value=True
-        ), patch.object(LeaseManager, "cleanup") as cleanup_mock:
+        with (
+            patch("surplushash.systemd_miner.checked", return_value=""),
+            patch.object(backend, "empty", return_value=True),
+            patch.object(LeaseManager, "cleanup", return_value=Result("idle")) as cleanup_mock,
+        ):
             # When a STOP proves the recursive cgroup empty
             jobs.perform(Job(Action.STOP, Operation(Generation(1), Mode.MINE), 5.0, 0.0), jobs.epoch)
         # Then cleanup runs strictly after the empty proof and both are dated

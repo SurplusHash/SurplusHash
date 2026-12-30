@@ -207,7 +207,7 @@ def _unknown(data: dict[str, str | int | bool | list[str] | dict[str, str | int 
         warnings.warn(f"unknown configuration key {prefix}{key}", UserWarning, stacklevel=3)
 
 
-def _construct(data: RawConfig) -> Config:
+def _construct(data: RawConfig, *, miner_binary: Path = XMRIG_CURRENT) -> Config:
     top = ("version", "wallet", "donate_level", "pool", "cpu", "thermal", "power", "gaming", "hugepages", "api", "controller", "xmrig", "msr", "external")
     for key in data.keys() - set(top):
         warnings.warn(f"unknown configuration key {key}", UserWarning, stacklevel=3)
@@ -251,14 +251,14 @@ def _construct(data: RawConfig) -> Config:
             hugepages=Hugepages(enabled=_field(hugepages, "enabled", False, bool), pages=_field(hugepages, "pages", 1280, int)),
             api=Api(port=_field(api, "port", 38087, int)),
             controller=Controller(min_dwell_seconds=_field(controller, "min_dwell_seconds", 60, int), reconcile_seconds=_field(controller, "reconcile_seconds", 30, int)),
-            xmrig=Xmrig(binary=_field(xmrig, "binary", str(XMRIG_CURRENT), str)),
+            xmrig=Xmrig(binary=_field(xmrig, "binary", str(miner_binary), str)),
             external=external,
         )
     except TypeError as exc:
         raise ConfigError(f"invalid configuration value: {exc}") from exc
 
 
-def load(path: str | Path = CONFIG_TOML) -> Config:
+def load(path: str | Path = CONFIG_TOML, *, miner_binary: Path = XMRIG_CURRENT) -> Config:
     """Read TOML, apply partial-file defaults, and parse into Config."""
     try:
         with Path(path).open("rb") as source:
@@ -267,7 +267,7 @@ def load(path: str | Path = CONFIG_TOML) -> Config:
         raise ConfigError(f"malformed TOML: {exc}") from exc
     except (OSError, tomllib.TOMLDecodeError) as exc:
         raise ConfigError(f"cannot read config {path}: {exc}") from exc
-    return Config.from_dict(content)
+    return _construct(content, miner_binary=miner_binary)
 
 
 def _string(value: str) -> str:

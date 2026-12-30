@@ -5,38 +5,30 @@
 
 from __future__ import annotations
 
-import errno
-import grp
 import logging
 import os
-import pwd
 import signal
-import stat
-import sys
 import threading
 import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import ExitStack, suppress
+from contextlib import suppress
 from functools import partial
 from pathlib import Path
 from queue import Empty, Queue
 from types import FrameType
 from typing import Final, final
 
-from . import config, deployment_spec, gaming, ipc, power, systemd, thermal
+from . import config, deployment_spec, gaming, ipc, power, thermal
 from .controller import Controller
 from .controller_io import Generation, Observation, Ports, SampleId
-from .deployment import Tree
 from .deployment_spec import DeploymentSpec, DeploymentSpecError
+from .execution import ExecutionProfile, RuntimeLifecycle
 from .external_policy import PollWorkers
 from .gaming_scan import ScanResult, scan_steam_games
-from .hugepages import LeaseManager
-from .paths import CONTROL_SOCK, RUN_DIR, STATE_FILE
-from .runtime_jobs import Jobs, empty
-from .runtime_spec import BENCHMARK, DIRECTORY, SPEC
+from .lifecycle_lease import LeaseStore
+from .runtime_jobs import Jobs
 from .state import BlockerState
-from .systemd_miner import SYSTEMD_MINER
 
 LOGGER: Final = logging.getLogger(__name__)
 GAMING_POLL_SECONDS: Final = 1.0
@@ -135,15 +127,15 @@ class Providers:
 
 @final
 class Lifecycle:
-    def __init__(self, bound: threading.Event, notify: str) -> None:
-        self.bound, self.notify = bound, notify
+    def __init__(self, bound: threading.Event, lifecycle: RuntimeLifecycle) -> None:
+        self.bound, self.lifecycle = bound, lifecycle
 
     def bind(self) -> None:
         if not self.bound.is_set():
             raise OSError("protected IPC has not bound")
 
     def ready(self) -> None:
-        systemd.notify_ready(self.notify)
+        self.lifecycle.ready()
 
 
 def validate_deployment(spec: DeploymentSpec, cfg: config.Config, root: Path = PRODUCTION_ROOT) -> None:
@@ -174,62 +166,16 @@ def initialize(state: BlockerState, ports: Ports, *,
     return owner
 
 
-def _remove_runtime(tree: Tree, directory: str, gid: int, names: tuple[str, ...], *, socket_file: bool = False) -> None:
-    """Remove only validated fixed artifacts; preserve foreign entries/parents."""
-    try:
-        with ExitStack() as stack:
-            child = tree.pin(stack, directory)
-            info = os.fstat(child)
-            if info.st_gid != gid or stat.S_IMODE(info.st_mode) != 0o750:
-                raise OSError("unsafe protected runtime directory")
-            present = []
-            for name in names:
-                try:
-                    info = os.stat(name, dir_fd=child, follow_symlinks=False)
-                except FileNotFoundError:
-                    continue
-                kind = stat.S_ISSOCK(info.st_mode) if socket_file else stat.S_ISREG(info.st_mode)
-                mode = 0o660 if socket_file else 0o640
-                if not kind or info.st_uid != tree.uid or info.st_gid != gid or stat.S_IMODE(info.st_mode) != mode:
-                    raise OSError("unsafe protected runtime artifact")
-                present.append(name)
-            for name in present:
-                os.unlink(name, dir_fd=child)
-            os.fsync(child)
-            parent = tree.pin(stack, str(Path(directory).parent))
-            try:
-                os.rmdir(Path(directory).name, dir_fd=parent)
-            except OSError as error:
-                if error.errno not in (errno.ENOTEMPTY, errno.EEXIST):
-                    raise
-            os.fsync(parent)
-    except FileNotFoundError:
-        pass
-
-
-def cleanup() -> int:
-    if os.geteuid() != 0 or not empty():
-        return 1
-    result = LeaseManager(empty_proof=empty).cleanup()
-    if result.warning:
-        return 1
-    tree = Tree()
-    _remove_runtime(tree, DIRECTORY, pwd.getpwnam("xmrig").pw_gid,
-                    (Path(SPEC).name, Path(BENCHMARK).name))
-    _remove_runtime(tree, str(RUN_DIR), grp.getgrnam("surplushash").gr_gid,
-                    (CONTROL_SOCK.name,), socket_file=True)
-    return 0
-
-
-def _close_workers(jobs: Jobs, providers: Providers, threads: tuple[threading.Thread, ...]) -> None:
+def _close_workers(jobs: Jobs, providers: Providers, threads: tuple[threading.Thread, ...],
+                   lifecycle: RuntimeLifecycle) -> None:
     """Bound teardown without trusting observation reads to return.
 
     Executor shutdown(wait=False) still joins running threads at interpreter
     exit. A stuck read therefore needs a process-exit fallback, not just a
     nonblocking shutdown call. The owner has already revoked launch authority
     and the caller has attempted the independent miner stop. On failure leave
-    protected cleanup to the existing systemd ExecStopPost, which rechecks empty
-    after this process (and any in-flight Jobs) is gone.
+    protected cleanup to the profile supervisor, which fences the workload and rechecks
+    termination after this process and any in-flight Jobs are gone.
     """
     closed, failed = threading.Event(), threading.Event()
 
@@ -247,31 +193,35 @@ def _close_workers(jobs: Jobs, providers: Providers, threads: tuple[threading.Th
 
     threading.Thread(target=close, name="controller-teardown", daemon=True).start()
     if not closed.wait(SHUTDOWN_WORKER_GRACE_SECONDS) or failed.is_set():
-        LOGGER.error("controller worker shutdown incomplete; exiting for systemd cleanup")
-        os._exit(1)  # Do not enter ThreadPoolExecutor's unbounded interpreter join.
+        LOGGER.error("controller worker shutdown incomplete; deferring cleanup to supervisor")
+        lifecycle.worker_shutdown_failed()
 
 
-def run(state_path: Path = STATE_FILE) -> int:
-    if os.geteuid() != 0:
+def run(state_path: Path | None = None, *, profile: ExecutionProfile | None = None,
+        stop_event: threading.Event | None = None) -> int:
+    """Run on the main thread. The production entry point selects the system profile."""
+    if profile is None:
+        from .system_runtime import system_profile
+
+        profile = system_profile()
+    if profile is None or os.geteuid() != profile.expected_uid:
         return 1
-    _ = os.environ.pop("SURPLUSHASH_RUN_DIR", None)
-    _ = os.environ.pop("SURPLUSHASH_HWMON_ROOT", None)
-    _ = os.environ.pop("SURPLUSHASH_STATE_FILE", None)
-    notify_socket = os.environ.get("NOTIFY_SOCKET")
-    if not notify_socket:
-        print("surplushash: controller must be invoked by systemd (NOTIFY_SOCKET missing)", file=sys.stderr)
-        return 1
-    cfg = config.load()
+    paths, backend, lifecycle = profile.paths, profile.backend, profile.lifecycle
+    serve_control, cleanup = profile.serve, profile.cleanup
+    cfg = config.load(paths.config_file, miner_binary=paths.miner_binary)
     safety: Queue[Callable[[], None]] = Queue()
     messages: Queue[Callable[[], None]] = Queue()
-    stop, bound = threading.Event(), threading.Event()
+    stop = threading.Event() if stop_event is None else stop_event
+    bound = threading.Event()
     providers = Providers(cfg, messages.put)
-    jobs = Jobs(cfg, messages.put, backend=SYSTEMD_MINER)
+    resources = profile.resources(cfg, paths, backend) if profile.resources is not None else None
+    jobs = Jobs(cfg, messages.put, backend=backend, resources=resources)
     policies = cfg.external.policies if cfg.external.enabled else ()
     external = PollWorkers(policies, messages.put) if policies else None
-    state = BlockerState(Path(os.environ.get("SURPLUSHASH_STATE_FILE", str(state_path))),
+    state = BlockerState(state_path or paths.state_file,
                          min_dwell_seconds=cfg.controller.min_dwell_seconds)
-    owner = Controller(state, Ports(providers, jobs, Lifecycle(bound, notify_socket), time.monotonic),
+    owner = Controller(state, Ports(providers, jobs, Lifecycle(bound, lifecycle), time.monotonic),
+                       lease_store=LeaseStore(paths.lifecycle_lease), retirement_path=paths.retirement_latch,
                        gaming_enabled=cfg.gaming.enabled, external_policies=policies,
                        poll_external=external.request if external is not None else None,
                        external_clock=lambda: time.clock_gettime(time.CLOCK_BOOTTIME) if policies else time.monotonic())
@@ -279,23 +229,25 @@ def run(state_path: Path = STATE_FILE) -> int:
         external.finish = owner.external_result
     providers.finish, jobs.finish = owner.observe, owner.complete
     jobs.finished = owner.benchmark_finished
-    jobs.authorize = lambda: owner.authorize(consume=False)
+    jobs.authorize = lambda operation: operation == owner.operation and owner.authorize(consume=False)
     providers.gaming_sink = (lambda result, epoch: safety.put(
         partial(owner.gaming_sample, result, Generation(epoch))))
     failures: list[str] = []
 
     def handle(request: ipc.Request, peer: ipc.Peer) -> ipc.Document:
+        deadline = time.monotonic() + 0.75
         done = threading.Event()
         result: list[ipc.Document] = []
         def deliver() -> None:
-            result.append(owner.handle(request, peer))
+            if time.monotonic() < deadline:
+                result.append(owner.handle(request, peer))
             done.set()
         messages.put(deliver)
-        return result[0] if done.wait(0.75) else {"ok": False, "error": "owner unavailable"}
+        return result[0] if done.wait(0.75) and result else {"ok": False, "error": "owner unavailable"}
 
     def serve() -> None:
         try:
-            ipc.serve(CONTROL_SOCK, handle, stop, bound=bound)
+            serve_control(paths.control_socket, handle, stop, bound=bound)
         except ipc.IPCError as error:
             failures.append(str(error))
             stop.set()
@@ -345,21 +297,18 @@ def run(state_path: Path = STATE_FILE) -> int:
     finally:
         stop.set()
         try:
-            owner.shutdown()
-        finally:
-            if external is not None:
-                external.close()
             try:
-                # Never put observation/executor joins ahead of this fallback.
-                SYSTEMD_MINER.stop(5)
+                owner.shutdown()
             finally:
-                _close_workers(jobs, providers, threads)
+                if external is not None:
+                    external.close()
                 try:
-                    # Reaffirm stop after any in-flight Jobs have drained.
-                    SYSTEMD_MINER.stop(5)
+                    backend.stop(5)
                 finally:
-                    try:
-                        _ = cleanup()  # Still requires the existing empty-cgroup proof.
-                    finally:
-                        _ = signal.signal(signal.SIGTERM, old_term)
-                        _ = signal.signal(signal.SIGINT, old_int)
+                    _close_workers(jobs, providers, threads, lifecycle)
+                    backend.stop(5)
+                    if backend.empty() is True:
+                        _ = cleanup(paths, backend)
+        finally:
+            _ = signal.signal(signal.SIGTERM, old_term)
+            _ = signal.signal(signal.SIGINT, old_int)

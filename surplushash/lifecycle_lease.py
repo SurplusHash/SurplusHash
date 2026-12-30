@@ -25,8 +25,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Final, Literal, TypeGuard
 
+from .paths import SYSTEM_PATHS
+
 Purpose = Literal["update", "uninstall"]
-LEASE_PATH: Final = Path("/var/lib/surplushash/lifecycle-lease.json")
+
+LEASE_PATH: Final = SYSTEM_PATHS.lifecycle_lease
 PURPOSES: Final[tuple[Purpose, ...]] = ("update", "uninstall")
 _TOKEN_MAX: Final = 64
 _REQUEST_MAX: Final = 128

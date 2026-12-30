@@ -12,7 +12,7 @@ from unittest.mock import Mock, patch
 
 import pytest
 
-from surplushash import bootstrap, runtime, runtime_spec
+from surplushash import bootstrap, runtime_spec, system_runtime
 from surplushash.deployment import DeploymentError, Tree
 from surplushash.paths import CONTROL_SOCK, MINER_RUN_DIR, RUN_DIR, STATE_FILE, SYSTEM_PATHS
 
@@ -82,7 +82,7 @@ def test_cleanup_removes_only_validated_artifacts_and_preserves_foreign_state(tr
     foreign = directory / "foreign-sentinel"
     foreign.write_bytes(b"preserve")
     parent = directory.parent.stat()
-    runtime._remove_runtime(tree, str(MINER_RUN_DIR), os.getgid(), ("operation.json", "benchmark.json"))
+    system_runtime._remove_runtime(tree, str(MINER_RUN_DIR), os.getgid(), ("operation.json", "benchmark.json"))
     assert sorted(path.name for path in directory.iterdir()) == ["foreign-sentinel"]
     assert foreign.read_bytes() == b"preserve"
     assert directory.parent.stat() == parent
@@ -90,7 +90,7 @@ def test_cleanup_removes_only_validated_artifacts_and_preserves_foreign_state(tr
 
 def test_cleanup_removes_empty_child_not_manager_parent(tree: Tree):
     directory = tree.path(str(MINER_RUN_DIR))
-    runtime._remove_runtime(tree, str(MINER_RUN_DIR), os.getgid(), ("operation.json", "benchmark.json"))
+    system_runtime._remove_runtime(tree, str(MINER_RUN_DIR), os.getgid(), ("operation.json", "benchmark.json"))
     assert not directory.exists()
     assert directory.parent.stat().st_mode & 0o777 == 0o711
 
@@ -114,7 +114,7 @@ def test_unsafe_named_artifacts_or_child_are_preserved(tree: Tree, fault: str):
         directory.rmdir()
         directory.symlink_to(directory.parent)
     with pytest.raises((OSError, RuntimeError)):
-        runtime._remove_runtime(tree, str(MINER_RUN_DIR), os.getgid(), ("operation.json",))
+        system_runtime._remove_runtime(tree, str(MINER_RUN_DIR), os.getgid(), ("operation.json",))
     assert other.read_bytes() == b"foreign"
     assert directory.exists()
 
@@ -128,7 +128,7 @@ def test_stale_socket_cleanup_retains_foreign_entries_and_parent(tree: Tree):
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as listener:
             listener.bind(f"/proc/self/fd/{fd}/control.sock")
             (directory / "control.sock").chmod(0o660)
-        runtime._remove_runtime(tree, str(RUN_DIR), os.getgid(), ("control.sock",), socket_file=True)
+        system_runtime._remove_runtime(tree, str(RUN_DIR), os.getgid(), ("control.sock",), socket_file=True)
         assert not (directory / "control.sock").exists()
         assert foreign.read_text() == "retain"
         assert directory.parent.stat().st_mode & 0o777 == 0o711
@@ -141,17 +141,17 @@ def test_regular_foreign_file_is_not_treated_as_stale_socket(tree: Tree):
     target.write_text("foreign")
     target.chmod(0o660)
     with pytest.raises(OSError, match="artifact"):
-        runtime._remove_runtime(tree, str(RUN_DIR), os.getgid(), ("control.sock",), socket_file=True)
+        system_runtime._remove_runtime(tree, str(RUN_DIR), os.getgid(), ("control.sock",), socket_file=True)
     assert target.read_text() == "foreign"
 
 
 @pytest.mark.parametrize("proof", [False, None])
 def test_unknown_or_nonempty_proof_blocks_every_cleanup_mutation(proof):
-    with (patch.object(runtime.os, "geteuid", return_value=0),
-          patch.object(runtime, "empty", return_value=proof),
-          patch.object(runtime, "LeaseManager") as pages,
-          patch.object(runtime, "_remove_runtime") as remove):
-        assert runtime.cleanup() == 1
+    with (patch.object(system_runtime.os, "geteuid", return_value=0),
+          patch.object(system_runtime.SYSTEMD_MINER, "empty", return_value=proof),
+          patch.object(system_runtime, "LeaseManager") as pages,
+          patch.object(system_runtime, "_remove_runtime") as remove):
+        assert system_runtime.cleanup() == 1
         pages.assert_not_called()
         remove.assert_not_called()
 
@@ -159,20 +159,20 @@ def test_unknown_or_nonempty_proof_blocks_every_cleanup_mutation(proof):
 def test_page_cleanup_warning_preserves_runtime_evidence():
     pages = Mock()
     pages.cleanup.return_value = SimpleNamespace(warning="empty proof changed")
-    with (patch.object(runtime.os, "geteuid", return_value=0),
-          patch.object(runtime, "empty", return_value=True),
-          patch.object(runtime, "LeaseManager", return_value=pages),
-          patch.object(runtime, "_remove_runtime") as remove):
-        assert runtime.cleanup() == 1
+    with (patch.object(system_runtime.os, "geteuid", return_value=0),
+          patch.object(system_runtime.SYSTEMD_MINER, "empty", return_value=True),
+          patch.object(system_runtime, "LeaseManager", return_value=pages),
+          patch.object(system_runtime, "_remove_runtime") as remove):
+        assert system_runtime.cleanup() == 1
         remove.assert_not_called()
 
 
 def test_nonroot_cleanup_never_queries_or_mutates():
-    with (patch.object(runtime.os, "geteuid", return_value=1000),
-          patch.object(runtime, "empty") as empty,
-          patch.object(runtime, "LeaseManager") as pages,
-          patch.object(runtime, "_remove_runtime") as remove):
-        assert runtime.cleanup() == 1
+    with (patch.object(system_runtime.os, "geteuid", return_value=1000),
+          patch.object(system_runtime.SYSTEMD_MINER, "empty") as empty,
+          patch.object(system_runtime, "LeaseManager") as pages,
+          patch.object(system_runtime, "_remove_runtime") as remove):
+        assert system_runtime.cleanup() == 1
         empty.assert_not_called()
         pages.assert_not_called()
         remove.assert_not_called()

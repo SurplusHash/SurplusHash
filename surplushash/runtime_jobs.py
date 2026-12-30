@@ -9,36 +9,31 @@ import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
+from subprocess import TimeoutExpired
 from threading import Event, Thread
 from typing import assert_never, final
 
 from .config import Config
 from .controller_io import Action, Completion, Job, Mode, Operation
-from .deployment import ENV
-from .hugepages import LeaseManager
-from .miner_backend import MinerBackend
-from .sysdetect import Capabilities
-from .systemd_miner import SYSTEMD_MINER
-
-# The deployed updater, uninstaller and QA helpers share the systemd proof.
-empty = SYSTEMD_MINER.empty
+from .miner_backend import MinerBackend, OperationResources
 
 
 @final
 class Jobs:
     def __init__(self, cfg: Config, enqueue: Callable[[Callable[[], None]], None],
-                 *, backend: MinerBackend, clock: Callable[[], float] = time.monotonic) -> None:
+                 *, backend: MinerBackend, resources: OperationResources | None = None,
+                 clock: Callable[[], float] = time.monotonic) -> None:
         self.cfg, self.enqueue = cfg, enqueue
+        self.resources = resources
         self.backend = backend
         self.clock = clock
         self.worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="miner-job")
         self.epoch = 0
+        self.vacant_epoch: int | None = None
         self.operation: Operation | None = None
         self.watched: Operation | None = None
         self.finish: Callable[[Completion], None] = lambda _: None
-        self.authorize: Callable[[], bool] = lambda: False
-        self.pages = LeaseManager(empty_proof=backend.empty) if backend.capabilities.hugepage_leases else None
-        self.numa = Capabilities.detect(environ=ENV).numa_nodes if self.pages is not None and cfg.hugepages.enabled else None
+        self.authorize: Callable[[Operation], bool] = lambda _: False
         self.finished: Callable[[Operation], None] = lambda _: None
         self.stop = Event()
         # C4 stop-proof instrumentation; the proof is dated separately from cleanup.
@@ -65,14 +60,17 @@ class Jobs:
     def submit(self, job: Job) -> None:
         _ = self.worker.submit(self.perform, job, self.epoch)
 
-    def ask(self, callback: Callable[[], bool]) -> bool:
+    def ask(self, callback: Callable[[], bool], deadline: float) -> bool:
         ready = Event()
         result: list[bool] = []
+        expires = min(deadline, self.clock() + 0.5)
+
         def deliver() -> None:
-            result.append(callback())
+            if self.clock() < expires:
+                result.append(callback())
             ready.set()
         self.enqueue(deliver)
-        return ready.wait(0.5) and result == [True]
+        return ready.wait(max(0.0, expires - self.clock())) and result == [True] and self.clock() < expires
 
     def _superseded(self, job: Job, epoch: int) -> bool:
         """Reject a START whose submit predates a newer STOP or generation revocation."""
@@ -86,38 +84,55 @@ class Jobs:
         try:
             match job.action:
                 case Action.STOP:
+                    self.vacant_epoch = None
+                    self.operation = self.watched = None
                     self.stop_requested_at = self.clock()
                     self.backend.stop(3)
                     vacant = self.backend.empty()
-                    if vacant:
+                    if vacant is True:
                         proof_at = self.empty_proof_received_at = self.clock()
-                        if self.pages is not None:
-                            _ = self.pages.cleanup()
+                        if self.resources is not None and not self.resources.release():
+                            vacant = False
+                            return
                         cleanup_at = self.cleanup_finished_at = self.clock()
-                    success = vacant
+                    success = vacant is True
+                    if success:
+                        self.vacant_epoch = epoch
                 case Action.START:
-                    if self._superseded(job, epoch) or self.clock() >= job.deadline:
+                    def current() -> bool:
+                        return not self._superseded(job, epoch) and self.clock() < job.deadline
+
+                    if self.vacant_epoch != epoch or not current():
                         return
+                    self.vacant_epoch = None
                     self.backend.publish(self.cfg, job.operation)
+
+                    def authorized() -> bool:
+                        return current() and self.authorize(job.operation)
+
                     def published() -> bool:
-                        if epoch != self.epoch:
+                        if not current():
                             return False
                         self.operation = job.operation
-                        return self.authorize()
-                    if not self.ask(published):
+                        return authorized()
+
+                    if not self.ask(published, job.deadline):
                         return
-                    if self.pages is not None:
-                        _ = self.pages.reserve_after_authorization(self.cfg.hugepages.enabled, self.numa,
-                                                                  self.cfg.hugepages.pages, authorized=True)
-                    if self._superseded(job, epoch):
+                    if self.resources is not None:
+                        self.resources.reserve()
+                    if not current():
                         return
-                    success = self.backend.start()
-                    self.watched = job.operation if success and epoch == self.epoch else None
+                    success = (self.backend.start(job.operation, job.deadline,
+                                                  lambda: self.ask(authorized, job.deadline))
+                               and current())
+                    self.watched = job.operation if success else None
                 case _:
                     assert_never(job.action)
-        except (OSError, RuntimeError, ValueError):
+        except (OSError, RuntimeError, ValueError, TimeoutExpired):
             success = False
         finally:
+            if job.action is Action.START and not success:
+                self.operation = None
             completion = Completion(job, success, vacant, proof_at, cleanup_at)
             self.enqueue(lambda: self.finish(completion))
 
