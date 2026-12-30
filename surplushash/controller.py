@@ -9,6 +9,7 @@ import logging
 import secrets
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Final, assert_never, final
 
 from .controller_io import (
@@ -54,12 +55,14 @@ class Controller:
 
     def __init__(self, state: BlockerState, ports: Ports, *,
                  lease_store: LeaseStore | None = None, retire_writer: Callable[[], None] | None = None,
+                 retirement_path: Path | None = None,
                  gaming_enabled: bool = False, external_policies: tuple[ExternalPolicy, ...] = (),
                  poll_external: Callable[[Poll], bool] | None = None,
                  external_clock: Callable[[], float] | None = None) -> None:
         self.state, self.ports = state, ports
         self.store = LeaseStore() if lease_store is None else lease_store
-        self.retire_writer = retire if retire_writer is None else retire_writer
+        self.retirement_path = retirement_path
+        self.retire_writer = retire_writer if retire_writer is not None else lambda: retire(retirement_path)
         self.generation = Generation(0)
         self.mode = Mode.MINE
         self.sample = SampleId(0)
@@ -120,7 +123,7 @@ class Controller:
         except LeaseError:
             LOGGER.error("lifecycle lease record unreadable; launch inhibited", exc_info=True)
             self.excluded = True
-        if is_retired():
+        if is_retired(self.retirement_path):
             LOGGER.info("SurplusHash is retired; uninstall has completed. Clear the lifecycle latch to reinstall.")
             self.stopping = True
             return
@@ -338,8 +341,9 @@ class Controller:
     def authorize(self, consume: bool = True) -> bool:
         """B1: only just-refreshed current generation; unavailable/unknown denies.
 
-        Wrapper must compare this generation again before exec (Todo24). No token
-        survives invalidation. Benchmark permission is one-use, no auto-loop.
+        A pending activation must match the published operation and its deadline.
+        Restarts still require fresh authority for the current published operation.
+        Benchmark permission is one-use.
         """
         self._expire_gaming()
         if self._check_external(self.external_clock()):
@@ -348,7 +352,10 @@ class Controller:
         allowed = (fresh and self.observed_generation == self.generation and self.launch_permitted
                    and not self.collecting and self.ready and not self.stopping and not self.excluded
                     and self.state.mining_allowed() and not self.debug and not self.store.update_pending()
-                   and self.ports.jobs.published() == self.operation)
+                   and self.ports.jobs.published() == self.operation
+                   and (self.pending is None or (self.pending.action is Action.START
+                                                and self.pending.operation == self.operation
+                                                and self.ports.clock() < self.pending.deadline)))
         if not fresh or self.observed_generation != self.generation:
             self.refresh()
         if self.mode is Mode.BENCHMARK:
@@ -445,7 +452,7 @@ class Controller:
             raise StaleToken()
         match outcome:
             case "abort":
-                if self.permanent_hold or is_retired():
+                if self.permanent_hold or is_retired(self.retirement_path):
                     return True
                 self._drop_lease()
                 return True

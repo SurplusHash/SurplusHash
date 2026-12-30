@@ -9,7 +9,7 @@ import json
 import os
 import pwd
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from unittest.mock import patch
 
@@ -18,6 +18,7 @@ import pytest
 from surplushash import config, runtime_spec
 from surplushash.deployment import DeploymentError, Tree
 from surplushash.layout import probe
+from surplushash.paths import SYSTEM_PATHS
 from surplushash.xmrig_config import (
     PROPERTIES,
     DryRunRequest,
@@ -156,3 +157,13 @@ def test_benchmark_refuses_when_runner_attestation_fails(
     assert tree.read(runtime_spec.SPEC) is None
     assert tree.read(runtime_spec.BENCHMARK) is None
     assert not publication.marker.exists()
+
+
+def test_publication_uses_selected_deployment_paths(publication: Publication) -> None:
+    tree = publication.tree
+    paths = replace(SYSTEM_PATHS, config_dir=Path("/config"), miner_run_dir=Path("/run/alternate"))
+    runtime_spec.publish(publication.cfg, 11, "mine", tree=tree, layout=tree.layout, paths=paths)
+    payload = tree.read(str(paths.operation_spec))
+    assert payload is not None
+    assert json.loads(payload)["config"] == str(paths.miner_runtime_config)
+    assert tree.read(runtime_spec.SPEC) is None

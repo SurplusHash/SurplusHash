@@ -89,6 +89,39 @@ class DeploymentPaths:
     app_dir: Path
     launcher: Path
     unit_dir: Path
+    miner_binary: Path = Path("/opt/xmrig/current/xmrig")
+
+    @property
+    def config_file(self) -> Path:
+        return self.config_dir / "config.toml"
+
+    @property
+    def miner_config(self) -> Path:
+        return self.config_dir / "xmrig.json"
+
+    @property
+    def miner_runtime_config(self) -> Path:
+        return self.config_dir / "xmrig.runtime.json"
+
+    @property
+    def state_file(self) -> Path:
+        return self.state_dir / "state.json"
+
+    @property
+    def lifecycle_lease(self) -> Path:
+        return self.state_dir / "lifecycle-lease.json"
+
+    @property
+    def retirement_latch(self) -> Path:
+        return self.state_dir / "lifecycle.json"
+
+    @property
+    def hugepage_lease(self) -> Path:
+        return self.state_dir / "hugepage-lease.json"
+
+    @property
+    def deployment_spec(self) -> Path:
+        return self.config_dir / "deployment.json"
 
     @property
     def control_socket(self) -> Path:
@@ -114,13 +147,13 @@ SYSTEM_PATHS: Final = DeploymentPaths(
 )
 
 ETC_DIR: Final = SYSTEM_PATHS.config_dir
-CONFIG_TOML: Final = ETC_DIR / "config.toml"
-XMRIG_JSON: Final = ETC_DIR / "xmrig.json"
-XMRIG_RUNTIME_JSON: Final = ETC_DIR / "xmrig.runtime.json"
+CONFIG_TOML: Final = SYSTEM_PATHS.config_file
+XMRIG_JSON: Final = SYSTEM_PATHS.miner_config
+XMRIG_RUNTIME_JSON: Final = SYSTEM_PATHS.miner_runtime_config
 
 STATE_DIR: Final = SYSTEM_PATHS.state_dir
-STATE_FILE: Final = STATE_DIR / "state.json"
-HUGEPAGE_LEASE_FILE: Final = STATE_DIR / "hugepage-lease.json"
+STATE_FILE: Final = SYSTEM_PATHS.state_file
+HUGEPAGE_LEASE_FILE: Final = SYSTEM_PATHS.hugepage_lease
 INSTALL_MANIFEST_FILE: Final = STATE_DIR / "install-manifest.json"
 RUN_DIR: Final = SYSTEM_PATHS.ipc_dir
 CONTROL_SOCK: Final = SYSTEM_PATHS.control_socket
@@ -129,7 +162,7 @@ MINER_RUN_DIR: Final = SYSTEM_PATHS.miner_run_dir
 OPT_DIR: Final = SYSTEM_PATHS.app_dir
 OPT_SRC: Final = OPT_DIR / "src"
 XMRIG_OPT: Final = Path("/opt/xmrig")
-XMRIG_CURRENT: Final = XMRIG_OPT / "current" / "xmrig"
+XMRIG_CURRENT: Final = SYSTEM_PATHS.miner_binary
 CLI_PATH: Final = SYSTEM_PATHS.launcher
 
 UNIT_CONTROLLER: Final = "surplushash.service"

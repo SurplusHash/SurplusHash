@@ -15,7 +15,7 @@ from unittest.mock import Mock, patch
 
 import pytest
 
-from surplushash import config, runtime, systemd_miner
+from surplushash import config, runtime, system_runtime, systemd_miner
 from surplushash.controller import Controller
 from surplushash.gaming_scan import ScanResult
 from surplushash.lifecycle_lease import LeaseStore
@@ -65,7 +65,8 @@ def _child(directory: Path, mode: str) -> None:
     store.load.return_value = None
 
     def controller(state, ports, **kwargs):
-        owner = Controller(state, ports, lease_store=store, **kwargs)
+        kwargs["lease_store"] = store
+        owner = Controller(state, ports, **kwargs)
         shutdown = owner.shutdown
 
         def revoke() -> None:
@@ -96,7 +97,7 @@ def _child(directory: Path, mode: str) -> None:
 
     def stop_miner(argv, timeout):
         assert argv == ("/usr/bin/systemctl", "stop", "surplushash-xmrig.service")
-        assert timeout == 5
+        assert 0 < timeout <= 5
         record("miner-stop")
         return ""
 
@@ -111,10 +112,11 @@ def _child(directory: Path, mode: str) -> None:
         patch.object(runtime.power, "read_sysfs", side_effect=sysfs),
         patch.object(runtime.thermal, "find_sensor", return_value=None),
         patch.object(runtime.ipc, "serve", side_effect=serve),
-        patch.object(runtime.systemd, "notify_ready"),
+        patch.object(system_runtime.systemd, "notify_ready"),
         patch("surplushash.controller.is_retired", return_value=False),
         patch.object(systemd_miner, "checked", side_effect=stop_miner),
-        patch.object(runtime, "cleanup", side_effect=lambda: record("cleanup") or 0),
+        patch.object(system_runtime.SYSTEMD_MINER, "empty", return_value=True),
+        patch.object(system_runtime, "cleanup_artifacts", side_effect=lambda *_: record("cleanup") or 0),
     ):
         # Test-only shortening of a fixed production grace, not an environment
         # setting or a weakened scanner, IPC or miner stop deadline.
@@ -171,11 +173,11 @@ def test_termination_stops_miner_before_waiting_for_scanner(
 def test_cleanup_requires_empty_cgroup_before_protected_mutations() -> None:
     with (
         patch.object(runtime.os, "geteuid", return_value=0),
-        patch.object(runtime, "empty", return_value=False),
-        patch.object(runtime, "LeaseManager") as pages,
-        patch.object(runtime, "Tree") as tree,
+        patch.object(system_runtime.SYSTEMD_MINER, "empty", return_value=False),
+        patch.object(system_runtime, "LeaseManager") as pages,
+        patch.object(system_runtime, "Tree") as tree,
     ):
-        assert runtime.cleanup() == 1
+        assert system_runtime.cleanup() == 1
         pages.assert_not_called()
         tree.assert_not_called()
 

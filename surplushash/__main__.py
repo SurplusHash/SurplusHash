@@ -159,8 +159,9 @@ def main(
         if command in ("__controller__", "__cleanup__", "__miner_exec__"):
             if len(arguments) != 1 or (command == "__miner_exec__" and geteuid() == 0):
                 return 1
-            from surplushash.runtime import cleanup, run
+            from surplushash.runtime import run
             from surplushash.runtime_spec import miner
+            from surplushash.system_runtime import cleanup
 
             return {"__controller__": run, "__cleanup__": cleanup, "__miner_exec__": miner}[command]()
         if command in ("__authorize_miner__", "authorize-start"):

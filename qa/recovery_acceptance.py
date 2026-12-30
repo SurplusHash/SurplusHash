@@ -25,7 +25,7 @@ class RecoveryAcceptance(Smoke):
         from surplushash.hugepages import LeaseManager, Roots
         from surplushash.install_ledger import Ledger
         from surplushash.install_manifest import locked_store
-        from surplushash.runtime_jobs import empty
+        from surplushash.systemd_miner import empty
         from surplushash.xmrig_ledger import Artifact
         from surplushash.xmrig_manifest import VersionRecord
 

@@ -28,7 +28,7 @@ from dataclasses import dataclass, fields, replace
 from pathlib import Path
 from typing import Final, Literal, cast
 
-from .paths import ETC_DIR
+from .paths import SYSTEM_PATHS, DeploymentPaths
 
 Schema = Literal[1]
 DeploymentKind = Literal["manual", "external_provision", "native_package"]
@@ -102,9 +102,9 @@ class DeploymentSpec:
     schema: Schema = SCHEMA
 
 
-def path_for(root: Path = DEFAULT_ROOT) -> Path:
+def path_for(root: Path = DEFAULT_ROOT, *, paths: DeploymentPaths = SYSTEM_PATHS) -> Path:
     """Return ``<root>/etc/surplushash/deployment.json`` without creating it."""
-    return root / ETC_DIR.relative_to("/") / "deployment.json"
+    return root / paths.deployment_spec.relative_to("/")
 
 
 def _matches(parts: tuple[str, ...], prefixes: tuple[tuple[str, ...], ...]) -> bool:
@@ -358,12 +358,13 @@ def parse(data: bytes | bytearray) -> DeploymentSpec:
     return _checked(spec)
 
 
-def load(root: Path = DEFAULT_ROOT, *, uid: int = 0) -> DeploymentSpec:
+def load(root: Path = DEFAULT_ROOT, *, uid: int = 0,
+         paths: DeploymentPaths = SYSTEM_PATHS) -> DeploymentSpec:
     """Read and parse the protected description; no-follow, root-owned, 0644.
 
     ``uid`` is injectable so synthetic trees can model ownership without root.
     """
-    path = path_for(root)
+    path = path_for(root, paths=paths)
     try:
         descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     except OSError as error:
