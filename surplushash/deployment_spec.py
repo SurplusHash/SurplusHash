@@ -28,6 +28,8 @@ from dataclasses import dataclass, fields, replace
 from pathlib import Path
 from typing import Final, Literal, cast
 
+from .paths import ETC_DIR
+
 Schema = Literal[1]
 DeploymentKind = Literal["manual", "external_provision", "native_package"]
 
@@ -102,7 +104,7 @@ class DeploymentSpec:
 
 def path_for(root: Path = DEFAULT_ROOT) -> Path:
     """Return ``<root>/etc/surplushash/deployment.json`` without creating it."""
-    return root / "etc" / "surplushash" / "deployment.json"
+    return root / ETC_DIR.relative_to("/") / "deployment.json"
 
 
 def _matches(parts: tuple[str, ...], prefixes: tuple[tuple[str, ...], ...]) -> bool:

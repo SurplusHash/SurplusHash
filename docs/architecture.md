@@ -258,6 +258,19 @@ benchmark is denied.
 
 ## Runtime and deployer separation
 
+The controller submits typed start and stop jobs through its nonblocking
+`Jobs` port. The worker calls a `MinerBackend` to publish a protected
+operation, request service activation or termination, and prove that the miner
+workload is empty. The systemd adapter uses the fixed miner unit and its
+`ExecCondition`. The worker consults the backend's hugepage lease capability
+before enabling that mechanism. The controller's readiness port still waits
+for protected IPC to bind before sending systemd `READY=1`.
+
+`DeploymentPaths` groups logical application, configuration, state, service
+unit, and runtime locations. The system deployment supplies the existing
+absolute paths. `Tree` and `Layout` still validate protected paths and pin
+distribution-specific redirects before file access.
+
 The runtime is deployer-agnostic. It reads protected deployment descriptions and
 configuration from fixed paths, but does not claim ownership of package manager
 files or invoke imperative installers. An externally provisioned deployment

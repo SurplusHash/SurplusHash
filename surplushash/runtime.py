@@ -27,7 +27,7 @@ from typing import Final, final
 from . import config, deployment_spec, gaming, ipc, power, systemd, thermal
 from .controller import Controller
 from .controller_io import Generation, Observation, Ports, SampleId
-from .deployment import Tree, checked
+from .deployment import Tree
 from .deployment_spec import DeploymentSpec, DeploymentSpecError
 from .external_policy import PollWorkers
 from .gaming_scan import ScanResult, scan_steam_games
@@ -36,6 +36,7 @@ from .paths import CONTROL_SOCK, RUN_DIR, STATE_FILE
 from .runtime_jobs import Jobs, empty
 from .runtime_spec import BENCHMARK, DIRECTORY, SPEC
 from .state import BlockerState
+from .systemd_miner import SYSTEMD_MINER
 
 LOGGER: Final = logging.getLogger(__name__)
 GAMING_POLL_SECONDS: Final = 1.0
@@ -265,7 +266,7 @@ def run(state_path: Path = STATE_FILE) -> int:
     messages: Queue[Callable[[], None]] = Queue()
     stop, bound = threading.Event(), threading.Event()
     providers = Providers(cfg, messages.put)
-    jobs = Jobs(cfg, messages.put)
+    jobs = Jobs(cfg, messages.put, backend=SYSTEMD_MINER)
     policies = cfg.external.policies if cfg.external.enabled else ()
     external = PollWorkers(policies, messages.put) if policies else None
     state = BlockerState(Path(os.environ.get("SURPLUSHASH_STATE_FILE", str(state_path))),
@@ -350,12 +351,12 @@ def run(state_path: Path = STATE_FILE) -> int:
                 external.close()
             try:
                 # Never put observation/executor joins ahead of this fallback.
-                _ = checked(("/usr/bin/systemctl", "stop", "surplushash-xmrig.service"), 5)
+                SYSTEMD_MINER.stop(5)
             finally:
                 _close_workers(jobs, providers, threads)
                 try:
                     # Reaffirm stop after any in-flight Jobs have drained.
-                    _ = checked(("/usr/bin/systemctl", "stop", "surplushash-xmrig.service"), 5)
+                    SYSTEMD_MINER.stop(5)
                 finally:
                     try:
                         _ = cleanup()  # Still requires the existing empty-cgroup proof.

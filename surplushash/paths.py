@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import os
 from contextlib import ExitStack
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
 
@@ -76,24 +77,60 @@ def pin_prefix(stack: ExitStack, path: Path, root: Path,
     _ = stack.callback(os.close, fd)
     return fd, mapped.relative_to(root).parts
 
-ETC_DIR: Final = Path("/etc/surplushash")
+
+@dataclass(frozen=True, slots=True)
+class DeploymentPaths:
+    """Logical locations selected by the deployment, before trusted path walks."""
+
+    config_dir: Path
+    state_dir: Path
+    ipc_dir: Path
+    miner_run_dir: Path
+    app_dir: Path
+    launcher: Path
+    unit_dir: Path
+
+    @property
+    def control_socket(self) -> Path:
+        return self.ipc_dir / "control.sock"
+
+    @property
+    def operation_spec(self) -> Path:
+        return self.miner_run_dir / "operation.json"
+
+    @property
+    def benchmark_config(self) -> Path:
+        return self.miner_run_dir / "benchmark.json"
+
+
+SYSTEM_PATHS: Final = DeploymentPaths(
+    config_dir=Path("/etc/surplushash"),
+    state_dir=Path("/var/lib/surplushash"),
+    ipc_dir=Path("/run/surplushash/ipc"),
+    miner_run_dir=Path("/run/surplushash-miner/private"),
+    app_dir=Path("/opt/surplushash"),
+    launcher=Path("/usr/local/bin/surplushash"),
+    unit_dir=Path("/etc/systemd/system"),
+)
+
+ETC_DIR: Final = SYSTEM_PATHS.config_dir
 CONFIG_TOML: Final = ETC_DIR / "config.toml"
 XMRIG_JSON: Final = ETC_DIR / "xmrig.json"
 XMRIG_RUNTIME_JSON: Final = ETC_DIR / "xmrig.runtime.json"
 
-STATE_FILE: Final = Path("/var/lib/surplushash/state.json")
-STATE_DIR: Final = STATE_FILE.parent
+STATE_DIR: Final = SYSTEM_PATHS.state_dir
+STATE_FILE: Final = STATE_DIR / "state.json"
 HUGEPAGE_LEASE_FILE: Final = STATE_DIR / "hugepage-lease.json"
 INSTALL_MANIFEST_FILE: Final = STATE_DIR / "install-manifest.json"
-RUN_DIR: Final = Path("/run/surplushash/ipc")
-CONTROL_SOCK: Final = RUN_DIR / "control.sock"
-MINER_RUN_DIR: Final = Path("/run/surplushash-miner/private")
+RUN_DIR: Final = SYSTEM_PATHS.ipc_dir
+CONTROL_SOCK: Final = SYSTEM_PATHS.control_socket
+MINER_RUN_DIR: Final = SYSTEM_PATHS.miner_run_dir
 
-OPT_DIR: Final = Path("/opt/surplushash")
+OPT_DIR: Final = SYSTEM_PATHS.app_dir
 OPT_SRC: Final = OPT_DIR / "src"
 XMRIG_OPT: Final = Path("/opt/xmrig")
 XMRIG_CURRENT: Final = XMRIG_OPT / "current" / "xmrig"
-CLI_PATH: Final = Path("/usr/local/bin/surplushash")
+CLI_PATH: Final = SYSTEM_PATHS.launcher
 
 UNIT_CONTROLLER: Final = "surplushash.service"
 UNIT_MINER: Final = "surplushash-xmrig.service"
