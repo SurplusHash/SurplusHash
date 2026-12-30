@@ -73,6 +73,9 @@ not that it authenticated this exact image or certified all derivatives/hardware
 
 **UNSUPPORTED:** NixOS (imperative installer cannot operate within the Nix store model), Proxmox VE (hypervisor host; scheduling and thermal risks not mitigated).
 
+The system installer has the requirements below. For a dedicated account on a
+Linux host with unprivileged user and PID namespaces, see [rootless mode](docs/rootless.md).
+
 Requirements:
 
 - Linux x86_64

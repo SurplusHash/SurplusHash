@@ -46,6 +46,8 @@ class ExecutionProfile:
     serve: ControlServer
     cleanup: Callable[[DeploymentPaths, MinerBackend], int]
     resources: Callable[[Config, DeploymentPaths, MinerBackend], OperationResources | None] | None = None
+    keepalive: Callable[[], bool] | None = None
+    revoke: Callable[[], None] | None = None
 
     @property
     def capabilities(self) -> BackendCapabilities:

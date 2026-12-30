@@ -107,6 +107,7 @@ def _parser() -> argparse.ArgumentParser:
                 _ = config_commands.add_parser(action, help="deferred" if action == "edit" else "show public configuration")
     for command in GAMING_COMMANDS:
         _ = subparsers.add_parser(command)
+    _ = subparsers.add_parser("rootless", help="run or control a private rootless deployment")
     debug = subparsers.add_parser("debug")
     debug_commands = debug.add_subparsers(dest="debug_command", required=True)
     for command in ("set-blocker", "clear-blocker"):
@@ -174,6 +175,10 @@ def main(
         from surplushash.install import main as install
 
         return install(arguments[1:], geteuid=geteuid)
+    if arguments and arguments[0] == "rootless":
+        from surplushash.rootless_runtime import main as rootless
+
+        return rootless(arguments[1:], geteuid=geteuid)
     parsed = _parser().parse_args(arguments, namespace=CliArguments())
     command = parsed.command
     if command == "update":

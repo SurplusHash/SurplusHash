@@ -215,7 +215,7 @@ def run(state_path: Path | None = None, *, profile: ExecutionProfile | None = No
     bound = threading.Event()
     providers = Providers(cfg, messages.put)
     resources = profile.resources(cfg, paths, backend) if profile.resources is not None else None
-    jobs = Jobs(cfg, messages.put, backend=backend, resources=resources)
+    jobs = Jobs(cfg, messages.put, backend=backend, resources=resources, revoke=profile.revoke)
     policies = cfg.external.policies if cfg.external.enabled else ()
     external = PollWorkers(policies, messages.put) if policies else None
     state = BlockerState(state_path or paths.state_file,
@@ -293,6 +293,9 @@ def run(state_path: Path | None = None, *, profile: ExecutionProfile | None = No
             with suppress(Empty):
                 messages.get(timeout=0.05)()
             owner.tick()
+            if profile.keepalive is not None and not profile.keepalive():
+                LOGGER.error("Miner supervisor lease lost")
+                return 1
         return 1 if failures else 0
     finally:
         stop.set()
